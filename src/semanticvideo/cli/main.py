@@ -78,6 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
         "analyze",
         help="Generate reusable time-aligned video understanding as JSON.",
     )
+    analyze_parser.add_argument(
+        "--cache",
+        type=Path,
+        help="Resume successful visual requests from this SQLite file.",
+    )
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -355,6 +360,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 maximum_frame_interval_seconds=args.maximum_frame_interval,
                 evidence_directory=args.evidence_dir,
                 artifact_uri_base=output.parent,
+                cache_path=args.cache,
             )
             rendered = document.model_dump_json(
                 indent=None if args.compact else 2,

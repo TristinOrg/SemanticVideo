@@ -14,6 +14,8 @@ from typing import cast
 from pydantic import JsonValue
 
 from semanticvideo import __version__
+from semanticvideo.analysis.cache import ShotCache
+from semanticvideo.analysis.engine import Engine
 from semanticvideo.analysis.shots import (
     adaptive_representative_times,
     build_shot_ranges,
@@ -114,6 +116,7 @@ def analyze_video(
     adaptive_frames: bool = False,
     maximum_frame_interval_seconds: float = 8.0,
     evidence_directory: Path | None = None,
+    cache_path: Path | None = None,
     artifact_uri_base: Path | None = None,
 ) -> SemanticVideoDocument:
     """Generate one reusable, time-aligned SemanticVideo JSON document."""
@@ -167,6 +170,9 @@ def analyze_video(
         describer.checked_frames(media_path, layout, language)
         if isinstance(describer, AgentResponseProvider)
         else {}
+    )
+    engine = Engine(
+        describer, language, ShotCache(cache_path, media_path) if cache_path else None
     )
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []
@@ -223,9 +229,7 @@ def analyze_video(
                     index=index,
                     time_range=time_range,
                     representative_times=timestamps,
-                    description=describer.describe(
-                        shot_id, frame_tuple, language=language
-                    ),
+                    description=engine.describe(shot_id, time_range, frame_tuple),
                     frame_signals=analyze_representative_frames(frame_tuple),
                 )
             )
@@ -572,6 +576,8 @@ def analyze_video(
             "adaptive_frames": adaptive_frames,
             "maximum_frame_interval_seconds": maximum_frame_interval_seconds,
             "language": language,
+            "cache_hits": engine.hits,
+            "description_calls": engine.calls,
             "include": sorted(include),
         },
         annotation_ids=all_annotation_ids,

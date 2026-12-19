@@ -349,3 +349,33 @@ def test_content_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     moved.write_bytes(b"new")
     with pytest.raises(ValueError):
         relink(doc, moved)
+
+
+def test_resume_after_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "a.mp4"
+    source.write_bytes(b"test")
+    configure_pipeline(monkeypatch, source)
+    calls = []
+
+    class Interrupt(StubDescriber):
+        def describe(
+            self, shot_id: str, frames: tuple[Path, ...], *, language: str
+        ) -> ShotDescription:
+            calls.append(shot_id)
+            if len(calls) == 2:
+                raise RuntimeError("interrupted")
+            return super().describe(shot_id, frames, language=language)
+
+    def run(language: str = "en") -> None:
+        pipeline.analyze_video(
+            source, describer=Interrupt(), cache_path=tmp_path / "db", language=language
+        )
+
+    with pytest.raises(RuntimeError):
+        run()
+    run()
+    assert calls == ["shot.0001", "shot.0002", "shot.0002"]
+    run("zh")
+    assert len(calls) == 5
