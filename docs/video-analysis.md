@@ -47,7 +47,7 @@ Install the optional dependency and configure the API key in the environment:
 ```powershell
 uv sync --extra openai
 $env:OPENAI_API_KEY = "..."
-uv run semanticvideo analyze input.mp4 --language zh-CN
+uv run --extra openai semanticvideo analyze input.mp4 --provider openai --language zh-CN
 ```
 
 The adapter submits representative images through the Responses API and requests a

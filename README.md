@@ -132,7 +132,7 @@ Generate the required editing information in one file:
 
 ```bash
 export OPENAI_API_KEY=your_key
-uv run --extra openai semanticvideo analyze GX010231.MP4 --language zh-CN
+uv run --extra openai semanticvideo analyze GX010231.MP4 --provider openai --language zh-CN
 ```
 
 No API key is required when Codex or another agent drives the analysis:

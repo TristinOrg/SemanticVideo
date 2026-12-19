@@ -16,8 +16,8 @@ sidecars before running commands that edit them.
 | `json` | Imports reviewed shot descriptions. |
 | `openai` | Uses the optional OpenAI SDK and sends sampled frames to the configured service. |
 
-The default `auto` uses supplied agent or JSON inputs first and otherwise selects
-OpenAI. Specify `offline` explicitly for a keyless signal-only run. The separate
+The default `auto` uses supplied agent or JSON inputs first and otherwise uses
+offline measurements. Remote vision requires `--provider openai`. The separate
 `--transcribe-openai` option sends audio to a remote service even with local vision.
 
 ```sh

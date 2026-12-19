@@ -170,7 +170,7 @@ def test_analyze_provider_arguments_are_validated(
     assert "cannot be combined" in capsys.readouterr().err
 
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    assert main(["analyze", "trip.mp4"]) == 1
+    assert main(["analyze", "trip.mp4", "--provider", "openai"]) == 1
     assert "OPENAI_API_KEY" in capsys.readouterr().err
 
 
@@ -343,3 +343,14 @@ def test_index_and_search_commands(
     assert main(["search", str(index), "Tokyo"]) == 0
     hits = json.loads(capsys.readouterr().out)
     assert hits[0]["record"]["source_id"] == "moment.1"
+
+
+def test_auto_stays_offline_even_with_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from semanticvideo.cli.main import _description_provider
+    from semanticvideo.providers.local import Offline
+
+    monkeypatch.setenv("OPENAI_API_KEY", "unused")
+    assert isinstance(
+        _description_provider(build_parser().parse_args(["analyze", "clip.mp4"])),
+        Offline,
+    )

@@ -38,7 +38,7 @@ uv run semanticvideo search private/library.sqlite "东京塔"
 
 ## 需要注意的边界
 
-- 未指定 provider 时，若没有导入描述，默认可能调用 OpenAI。仅本地处理时显式选择 offline、ollama 或 local-auto，且不要启用云端语音转录。
+- 默认在本地运行。只有显式选择 --provider openai 才会调用云端视觉服务。--transcribe-openai 会独立发送音频，离线使用时请勿开启。
 - 重新分析会生成新文档。人工审阅后的文件请单独保存。缓存可能包含图片和转录，HTML 内含完整清单，分享前请检查隐私信息。
 - 缓存中断后用相同参数重跑即可。模型权重或 FFmpeg 原地更新后建议使用新缓存。
 - 搜索结果来自已有记录。没有命中时仍可能需要回看原片。用 `focus` 复查指定时间段，用 `gaps` 查询哪些字段尚未覆盖。

@@ -114,7 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--provider",
         choices=("auto", "local-auto", "ollama", "offline", "openai", "json", "agent"),
         default="auto",
-        help="Description provider (default: auto).",
+        help="Auto imports supplied descriptions or uses offline measurements.",
     )
     analyze_parser.add_argument(
         "--descriptions",
@@ -840,7 +840,7 @@ def _description_provider(
         if args.agent_response is not None:
             provider = "agent"
         else:
-            provider = "json" if args.descriptions is not None else "openai"
+            provider = "json" if args.descriptions is not None else "offline"
     if provider == "agent":
         if args.agent_response is None:
             raise SemanticVideoError("--provider agent requires --agent-response")
