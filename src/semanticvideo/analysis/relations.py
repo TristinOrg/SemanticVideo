@@ -35,8 +35,23 @@ def _infer_relations(
 ) -> tuple[SegmentRelation, ...]:
     relations: list[SegmentRelation] = []
     relation_index = 1
+
+    # A duplicate differs by at most two bits. At least one of three
+    # disjoint bands must therefore match, even at the threshold.
+    def bands(value: int) -> tuple[int, ...]:
+        return value >> 42, (value >> 21) & 0x1FFFFF, value & 0x1FFFFF
+
+    buckets: dict[tuple[int, int], set[int]] = {}
+    for index, obs in enumerate(observations):
+        for key in enumerate(bands(obs.frame_signals.average_hash)):
+            buckets.setdefault(key, set()).add(index)
     for left_index, left in enumerate(observations):
-        for right in observations[left_index + 1 :]:
+        candidates = set(range(left_index + 1, min(len(observations), left_index + 2)))
+        for key in enumerate(bands(left.frame_signals.average_hash)):
+            buckets[key].discard(left_index)
+            candidates.update(buckets[key])
+        for j in sorted(candidates):
+            right = observations[j]
             semantic = _semantic_similarity(left.description, right.description)
             visual = hash_similarity(
                 left.frame_signals.average_hash, right.frame_signals.average_hash
