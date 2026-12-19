@@ -17,7 +17,7 @@ Extract both ZIP layers. Keep `runtime` beside **SemanticVideo.exe**. Double-cli
 the EXE and drop one or more local videos into the window. The Chinese-language
 desktop app includes Python, OpenCV's FFmpeg backend and MobileNet-SSD weights.
 It runs offline on a Windows x64 CPU and saves previews, JSON and Studio reports
-under `%LOCALAPPDATA%\SemanticVideo\Results`. Detection covers 20 VOC classes at
+under `%LOCALAPPDATA%\SemanticVideo\Results`. Use **模型设置** to switch to an OpenAI, Chat Completions-compatible or Ollama vision model for timestamped captions. Each batch requires confirmation before sharing sampled JPEGs. The default offline detector covers 20 VOC classes at
 roughly one frame per second. Small or brief subjects can be missed.
 
 To build on Windows with Python 3.12 and .NET Framework 4.8, run
