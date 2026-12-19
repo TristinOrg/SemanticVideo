@@ -65,3 +65,35 @@ python benchmarks/desktop_vision.py C:\SemanticVideo-Desktop\runtime media build
 ```
 
 The runner checks for timestamped captions, thumbnail files and Studio reports, and records elapsed seconds in `measurements.json`. The response language and visual accuracy vary by model. Review the frames before relying on a caption.
+
+## Desktop session performance
+
+Windows x64, Core i7-13650HX, RTX 4070 Laptop GPU, llama.cpp b10831.
+The original `bottle-detection.mp4` lasts 39.85 seconds. Each run generated
+20 descriptions with Qwen3.5-0.8B Q4_K_M and a two-second sampling interval.
+All 20 preview JPEG hashes and annotation time ranges matched the baseline.
+Inference used the same 256-pixel image bound, instruction and 96-token limit.
+Different backends and chat formatting can produce different caption lengths.
+
+| Worker | Initial test | Packaged retest | Initial speedup |
+| --- | ---: | ---: | ---: |
+| Per-frame CPU baseline | 70.60 s | — | 1.00× |
+| Vulkan first | 20.92 s | 55.26 s | 3.37× |
+| Vulkan repeat | 5.56 s | 4.95 s | 12.70× |
+| CPU first | 43.16 s | 33.54 s | 1.64× |
+| CPU repeat | 34.95 s | 33.34 s | 2.02× |
+
+Times cover client startup on the first job, decoding, inference and report writing.
+The baseline at `ae18c05` launched a model process per frame. The new worker
+loaded the model once per pair of videos. The packaged GPU retest overlapped
+with other GPU activity and had very little free VRAM. Treat these as individual
+measurements, not guaranteed latencies. Initial driver and shader setup can add
+substantial cost. CPU and GPU caption content was not scored for accuracy.
+
+To repeat, use extracted desktop packages and a fresh results directory. Omit
+`--baseline` to test the new package alone. The runner checks each repeated job
+for a single model load, matching timestamps, preview bytes and nonempty captions.
+
+```powershell
+python benchmarks/desktop_session.py C:\New\runtime media\bottle-detection.mp4 build\timing --baseline C:\Old\runtime
+```
