@@ -9,3 +9,16 @@ def test_registry() -> None:
     registry.register("size", size)
     with pytest.raises(ValueError):
         registry.register("size", size)
+
+
+def test_graph(tmp_path: Path) -> None:
+    registry = Registry()
+    registry.register("size", Analyzer(lambda p, _: p.stat().st_size))
+    registry.register("label", Analyzer(lambda p, r: str(r["size"]), ("size",)))
+    path = tmp_path / "f"
+    path.write_bytes(b"abc")
+    assert registry.execute(path, ("label",), 2) == {"size": 3, "label": "3"}
+    registry.register("self", Analyzer(lambda p, r: None, ("self",)))
+    for name in ("self", "unknown"):
+        with pytest.raises(ValueError):
+            registry.execute(path, (name,))
