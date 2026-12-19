@@ -21,6 +21,11 @@
     <ComboBox Name="Provider"/>
    </DockPanel>
    <TextBlock Name="Help" Foreground="#70E4BF" TextWrapping="Wrap" Margin="0,12"/>
+   <DockPanel Margin="0,0,0,10">
+    <TextBlock Text="采样间隔（秒）" VerticalAlignment="Center"/>
+    <TextBox Name="Interval" Width="75" MaxLength="8" Margin="8,0,14,0"/>
+    <TextBlock Name="Estimate" VerticalAlignment="Center" Foreground="#B2C2D3" FontSize="12"/>
+   </DockPanel>
    <StackPanel Name="Fields">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>

@@ -277,14 +277,17 @@ def scenes(doc, cards, config, started):
     annotations = []
     for i, card in enumerate(cards):
         t = Fraction(card["time"]).limit_denominator(1000000)
+        end = (
+            Fraction(cards[i + 1]["time"]).limit_denominator(1000000)
+            if i + 1 < len(cards)
+            else doc.media.duration.fraction
+        )
         annotations.append(
             SceneAnnotation(
                 id=f"scene.{i}",
                 time_range=TimeRange(
                     start=exact(t),
-                    duration=exact(
-                        min(Fraction(1, 1000000), doc.media.duration.fraction - t)
-                    ),
+                    duration=exact(end - t),
                 ),
                 provenance=(origin,),
                 status=AnnotationStatus.MACHINE_GENERATED,
@@ -298,7 +301,11 @@ def scenes(doc, cards, config, started):
         analyzer=name,
         analyzer_version="1",
         annotation_ids=tuple(a.id for a in annotations),
-        parameters={"model": config["model"], "samples": len(cards)},
+        parameters={
+            "model": config["model"],
+            "samples": len(cards),
+            "interval_seconds": config["interval"],
+        },
     )
     return SemanticVideoDocument.model_validate(
         doc.model_dump()

@@ -56,7 +56,7 @@
    <TextBlock Text="SemanticVideo" FontSize="23" FontWeight="Bold" Margin="12,0" VerticalAlignment="Center"/>
   </DockPanel>
   <TextBlock Name="Foot" TextTrimming="CharacterEllipsis" DockPanel.Dock="Bottom" Margin="0,15,0,0" Foreground="#9EADBF" FontSize="12"
-    Text="MobileNet-SSD  ·  20 类目标  ·  约每秒采样一次     /     识别可能有误，请结合原片核对。"/>
+    Text="Qwen3.5-0.8B  ·  本机 CPU     /     识别可能有误，请结合原片核对。"/>
   <Border Name="Side" DockPanel.Dock="Left" Width="213" Background="#181F28" Padding="12" Margin="0,0,16,0" CornerRadius="14" Visibility="Collapsed">
    <DockPanel>
     <TextBlock Name="Total" DockPanel.Dock="Top" Foreground="#ABBDCC" Margin="7,6,0,12"/>
@@ -80,7 +80,7 @@
        Data="M1,13 L1,2 13,2 M31,2 L43,2 43,13 M43,31 L43,42 31,42 M13,42 L1,42 1,31 M16,12 L31,22 16,32 Z"/>
      </Border>
      <TextBlock Name="Heading" Text="拖入视频，开始 AI 分析" HorizontalAlignment="Center" Margin="0,24,0,10" FontSize="27" FontWeight="SemiBold"/>
-     <TextBlock Name="Hint" Text="自动标记人物、车辆和动物等目标，生成带时间点的预览。" MaxWidth="435" TextWrapping="Wrap" TextAlignment="Center" Foreground="#B2C2D3"/>
+     <TextBlock Name="Hint" Text="用 Qwen 在本机生成带时间点的中文画面描述。" MaxWidth="435" TextWrapping="Wrap" TextAlignment="Center" Foreground="#B2C2D3"/>
      <ProgressBar Name="Bar" Width="350" Height="6" Background="#324052" BorderThickness="0" Foreground="#70E4BF" Margin="0,24,0,0" Visibility="Collapsed"/>
      <Button Name="Action" Content="选择本地视频" Margin="0,26,0,0" HorizontalAlignment="Center" Padding="28,12" Background="#70E4BF" Foreground="#102726" FontWeight="Bold"/>
      <TextBlock Text="MP4   ·   MOV   ·   MKV   ·   AVI   ·   WebM" HorizontalAlignment="Center" Foreground="#93A6BB" Margin="0,22,0,0" FontSize="12"/>
@@ -94,7 +94,7 @@
      </DockPanel>
      <TextBlock Name="Summary" DockPanel.Dock="Top" Foreground="#70E4BF" TextTrimming="CharacterEllipsis" Margin="0,12,0,12"/>
      <ListBox Name="Frames" DockPanel.Dock="Bottom" Height="121" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-      <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+      <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
       <ListBox.ItemTemplate>
        <DataTemplate>
         <StackPanel>

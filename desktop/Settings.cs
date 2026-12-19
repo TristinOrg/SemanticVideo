@@ -19,10 +19,10 @@ partial class Desktop {
 
     static Provider Preset(string title, int kind, string address = null) {
         return new Provider { title = title, provider = Kinds[kind], url = address ?? Bases[kind],
-            key = "", model = "", limit = 12 };
+            key = "", model = "", limit = 12, interval = 5 };
     }
     Provider[] profiles = {
-        new Provider { provider = "offline", title = "内置离线 · MobileNet-SSD" },
+        Local(2),
         Preset("OpenAI", 0), Preset("OpenAI 兼容接口", 1), Preset("Ollama", 2),
         Preset("OpenAI Responses", 3), Preset("Anthropic Claude", 4), Preset("Google Gemini", 5),
         Preset("Azure OpenAI", 6), Preset("LM Studio", 1, "http://127.0.0.1:1234/v1"),
@@ -36,35 +36,29 @@ partial class Desktop {
     int active;
     Provider Current { get { return profiles[active]; } }
 
-    void ConfigureLocal(bool fresh) {
-        bool available = File.Exists(Path.Combine(runtime, "caption", "llama-mtmd-cli.exe"));
+    static Provider Local(double seconds) {
+        return new Provider { provider = "bundled", title = "离线中文描述 · Qwen3.5-0.8B",
+            model = "Qwen3.5-0.8B", interval = seconds };
+    }
+
+    void MigrateLocal() {
         var selected = Current;
-        var items = profiles.Where(p => p.provider != "bundled").ToList();
-        if (available) {
-            var local = new Provider { title = "离线中文描述 · Qwen3.5", provider = "bundled",
-                model = "Qwen3.5-0.8B", limit = 4 };
-            items.Add(local);
-            if (fresh || selected.provider == "bundled") selected = local;
-        }
+        var previous = profiles.FirstOrDefault(p => p.provider == "bundled");
+        var items = profiles.Where(p => p.provider != "bundled" && p.provider != "offline").ToList();
+        foreach (var item in items) if (item.interval == 0) item.interval = 5;
+        items.Insert(0, Local(previous != null && previous.interval > 0 ? previous.interval : 2));
         profiles = items.ToArray();
         active = Math.Max(0, items.IndexOf(selected));
         RefreshProfile();
     }
 
     void RefreshProfile() {
-        if (Current.provider == "bundled") {
-            Get<Button>("SettingsButton").Content = "模型设置  ·  离线中文";
-            Get<TextBlock>("Hint").Text = "用 Qwen 在本机生成带时间点的中文画面描述。";
-            Get<TextBlock>("Foot").Text = "Qwen3.5-0.8B  ·  离线 CPU  /  每段最多 4 帧  /  可在模型设置中切换快速检测";
-            if (Selected != null) Render();
-            return;
-        }
-        string label = active == 0 ? "内置离线" : Current.title;
+        string label = active == 0 ? "离线中文" : Current.title;
         Get<Button>("SettingsButton").Content = "模型设置  ·  " + (label.Length > 12 ? label.Substring(0,12) + "…" : label);
-        Get<TextBlock>("Hint").Text = active == 0 ? "自动标记人物、车辆和动物等目标，生成带时间点的预览。" :
+        Get<TextBlock>("Hint").Text = active == 0 ? "用 Qwen 在本机生成带时间点的中文画面描述。" :
             "将采样画面发送到 " + Current.url + "，生成带时间点的中文描述。";
-        Get<TextBlock>("Foot").Text = active == 0 ? "内置离线  ·  MobileNet-SSD  /  20 类目标  /  约每秒一帧" :
-            "新任务   /   " + Current.model + "   ·   每段最多 " + Current.limit + " 帧   ·   " + Current.url;
+        Get<TextBlock>("Foot").Text = Current.model + "   ·   采样间隔 " + Current.interval + " 秒" +
+            (active == 0 ? "   /   本机 CPU   ·   覆盖整段视频" : "   ·   最多 " + Current.limit + " 帧   /   " + Current.url);
         if (Selected != null) Render();
     }
 
@@ -112,6 +106,18 @@ partial class Desktop {
         var remove = (Button)dialog.FindName("Remove");
         var list = (Button)dialog.FindName("List");
         var test = (Button)dialog.FindName("Test");
+        var interval = (TextBox)dialog.FindName("Interval");
+        var estimate = (TextBlock)dialog.FindName("Estimate");
+        Func<double> seconds = delegate {
+            double n;
+            return Double.TryParse(interval.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out n) && n >= 0.5 && n <= 300 ? n : 0;
+        };
+        interval.TextChanged += delegate {
+            var n = seconds();
+            estimate.Text = n == 0 ? "请输入 0.5 到 300 之间的秒数" :
+                (selector.SelectedIndex == 0 ? "40 秒视频约 " + Math.Ceiling(40 / n) + " 条描述，间隔越短越耗时" : "超过发送上限时将自动拉长间隔");
+        };
         var entries = profiles.ToList();
         protocol.ItemsSource = Names;
         foreach (var p in entries) selector.Items.Add(p.title);
@@ -200,12 +206,10 @@ partial class Desktop {
             remove.IsEnabled = i > 0 && !bundled;
             ((FrameworkElement)dialog.FindName("Fields")).Visibility = i == 0 || bundled ? Visibility.Collapsed : Visibility.Visible;
             var p = entries[i];
+            interval.Text = p.interval.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (bundled) {
                 key.Clear();
-                help.Text = "Qwen3.5-0.8B · 4 位量化。每段最多分析 4 张缩略图。全程在本机运行，无需密钥。描述可能有误，请核对原画面。";
-            } else if (i == 0) {
-                help.Text = "使用内置 CPU 模型识别 20 类目标。无需联网或密钥。";
-                key.Clear();
+                help.Text = "仅使用本机 Qwen3.5-0.8B。按间隔采样至视频结束，无固定条数上限。";
             } else {
                 protocol.SelectedIndex = Array.IndexOf(Kinds,p.provider);
                 help.Text = "程序自动追加 " + Routes[protocol.SelectedIndex] + "。请仅填写可信服务的基础地址。";
@@ -242,12 +246,15 @@ partial class Desktop {
         ((Button)dialog.FindName("Apply")).Click += delegate {
             int i = selector.SelectedIndex;
             status.Foreground = Brushes.SandyBrown;
-            if (i > 0 && entries[i].provider != "bundled") {
+            if (seconds() == 0) { status.Text = "采样间隔须为 0.5 到 300 秒。"; return; }
+            if (i == 0) entries[0] = Local(seconds());
+            else {
                 var p = collect(true);
                 if (p == null) return;
                 if (entries.Where((item,index) => index != i).Any(item => item.title == p.title)) {
                     status.Text = "请使用不同的配置名称。"; return;
                 }
+                p.interval = seconds();
                 entries[i] = p;
             }
             try {

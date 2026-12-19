@@ -64,8 +64,8 @@ class Smoke {
         w.Show();
         var settings = (Window)type.GetMethod("Settings", flags).Invoke(ui,null);
         var selector = (ComboBox)settings.FindName("Provider");
-        bool enhanced = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "caption", "llama-mtmd-cli.exe"));
-        if (selector.SelectedIndex != (enhanced ? selector.Items.Count - 1 : 0)) return 5;
+        if (selector.SelectedIndex != 0 || ((TextBox)settings.FindName("Interval")).Text != "2") return 5;
+        ((TextBox)settings.FindName("Interval")).Text = "0.5";
         selector.SelectedIndex = 1;
         var url = (TextBox)settings.FindName("Url");
         var key = (PasswordBox)settings.FindName("Key");
@@ -78,6 +78,7 @@ class Smoke {
         key.Password = "local-test-credential";
         var model = (ComboBox)settings.FindName("Model");
         model.Text = "fixture-model";
+        ((TextBox)settings.FindName("Interval")).Text = "1.5";
         settings.ShowInTaskbar = false;
         settings.WindowStartupLocation = WindowStartupLocation.Manual;
         settings.Left = -5000;
@@ -109,6 +110,7 @@ class Smoke {
         var restoredKey = (PasswordBox)restoredSettings.FindName("Key");
         if (((ComboBox)restoredSettings.FindName("Provider")).SelectedIndex != 2 ||
             ((ComboBox)restoredSettings.FindName("Model")).Text != model.Text ||
+            ((TextBox)restoredSettings.FindName("Interval")).Text != "1.5" ||
             restoredKey.Password != "local-test-credential") return 12;
         ((TextBox)restoredSettings.FindName("Url")).Text = "https://example.invalid/v1";
         if (restoredKey.Password != "") return 13;
@@ -116,6 +118,7 @@ class Smoke {
         second.Close();
         var offline = (Window)type.GetMethod("Settings",flags).Invoke(ui,null);
         ((ComboBox)offline.FindName("Provider")).SelectedIndex = 0;
+        ((TextBox)offline.FindName("Interval")).Text = "60";
         offline.ShowInTaskbar = false;
         offline.WindowStartupLocation = WindowStartupLocation.Manual;
         offline.Left = -5000;
@@ -131,7 +134,7 @@ class Smoke {
             list.SelectedIndex = 2;
         }));
         timer.Tick += delegate {
-            if (clock.Elapsed.TotalSeconds > 120) { app.Shutdown(3); return; }
+            if (clock.Elapsed.TotalSeconds > 200) { app.Shutdown(3); return; }
             if (frames.Items.Count == 0) return;
             foreach (var item in list.Items) Console.WriteLine(Status(item));
             Snapshot(w,"finish");

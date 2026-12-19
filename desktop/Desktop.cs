@@ -19,7 +19,7 @@ public class Frame {
     public double time { get; set; }
     public string File { get; set; }
     public string Stamp { get { return TimeSpan.FromSeconds(time).ToString(@"hh\:mm\:ss\.f"); } }
-    public string Caption { get { return Stamp + "     " + (String.IsNullOrEmpty(labels) ? "该帧未检测到目标" : labels); } }
+    public string Caption { get { return Stamp + "     " + (String.IsNullOrEmpty(labels) ? "该帧没有描述" : labels); } }
 }
 
 public class Update {
@@ -39,6 +39,7 @@ public class Provider {
     public string model { get; set; }
     public string key { get; set; }
     public int limit { get; set; }
+    public double interval { get; set; }
 }
 
 public class Job : INotifyPropertyChanged {
@@ -136,13 +137,13 @@ partial class Desktop {
                 var saved = Profiles.Read(settingsPath);
                 profiles = saved.Items.ToArray();
                 active = saved.Active;
-                ConfigureLocal(false);
+                MigrateLocal();
             } catch (Exception) {
                 active = 0;
                 Get<TextBlock>("Foot").Text = "配置读取失败。已切换离线模式。请检查 Windows 账户或重新设置。";
             }
         }
-        if (!File.Exists(settingsPath)) ConfigureLocal(true);
+        if (!File.Exists(settingsPath)) RefreshProfile();
         window.Closing += delegate { closing = true; if (running != null) running.Stop(); };
     }
 
@@ -164,7 +165,7 @@ partial class Desktop {
     void Add(string[] paths) {
         if (paths.Length == 0) return;
         var config = Current;
-        if (config.provider != "offline" && config.provider != "bundled") {
+        if (config.provider != "bundled") {
             string notice = "将发送压缩采样画面到以下服务，可能产生费用。\n\n" +
                 config.url + "\n模型   " + config.model + "\n最多 " + paths.Length + " 段视频，每段不超过 " +
                 config.limit + " 帧。每帧一次请求。\n不发送音频、文件名或完整视频。";
@@ -198,7 +199,7 @@ partial class Desktop {
             var j = queue.Dequeue();
             if (j.Cancelled) continue;
             running = j;
-            j.Status = j.Profile.provider == "offline" || j.Profile.provider == "bundled" ? "正在加载本地模型" : "正在请求画面描述";
+            j.Status = j.Profile.provider == "bundled" ? "正在加载本地模型" : "正在请求画面描述";
             if (Selected == j) Render();
             try {
                 Directory.CreateDirectory(j.Output);
@@ -228,7 +229,7 @@ partial class Desktop {
             RedirectStandardError = true
         };
         info.EnvironmentVariables["PATH"] = runtime + ";" + Environment.SystemDirectory;
-        var decoder = new JavaScriptSerializer();
+        var decoder = new JavaScriptSerializer { MaxJsonLength = 128 * 1024 * 1024 };
         using (var process = Process.Start(info)) {
             j.Worker = process;
             try {
@@ -243,7 +244,7 @@ partial class Desktop {
                     data = decoder.Deserialize<Update>(line);
                     if (data.error != null) { j.Error = data.error; break; }
                     if (data.cards != null) break;
-                    j.Status = (data.progress < 0 ? "分析中" : data.progress + "%") + "  ·  已采样 " + data.frames + " 帧";
+                    j.Status = (data.progress < 0 ? "分析中" : data.progress + "%") + "  ·  已生成 " + data.frames + " 条描述";
                     if (Selected == j) {
                         Get<TextBlock>("Hint").Text = j.Status;
                         Get<ProgressBar>("Bar").IsIndeterminate = data.progress < 0;
@@ -256,7 +257,7 @@ partial class Desktop {
                     throw new InvalidDataException();
                 foreach (var f in data.cards) f.File = Path.Combine(j.Output, f.image);
                 j.Data = data;
-                j.Status = "已完成  ·  " + data.frames + " 帧";
+                j.Status = "已完成  ·  " + data.frames + " 条描述";
             } finally {
                 j.Worker = null;
                 if (!process.HasExited) process.Kill();
@@ -281,7 +282,7 @@ partial class Desktop {
         }
         Get<TextBlock>("Info").Text = data.size + "   /   " + TimeSpan.FromSeconds(data.duration).ToString(@"hh\:mm\:ss");
         var summary = Get<TextBlock>("Summary");
-        summary.Text = j.Profile.provider != "offline" ? data.summary : String.IsNullOrEmpty(data.summary) ? "采样帧中未检测到支持的目标" : "出现帧数     " + data.summary;
+        summary.Text = data.summary;
         summary.ToolTip = summary.Text;
         frames.ItemsSource = data.cards;
         frames.SelectedItem = data.cards.FirstOrDefault(f => !String.IsNullOrEmpty(f.labels)) ?? data.cards[0];

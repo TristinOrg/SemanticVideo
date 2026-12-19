@@ -14,7 +14,7 @@ public class Profiles {
         try {
             var result = new JavaScriptSerializer().Deserialize<Profiles>(Encoding.UTF8.GetString(plain));
             if (result == null || result.Items == null || result.Active < 0 ||
-                result.Active >= result.Items.Count || result.Items[0].provider != "offline")
+                result.Active >= result.Items.Count || (result.Items[0].provider != "offline" && result.Items[0].provider != "bundled"))
                 throw new InvalidDataException();
             return result;
         } finally { Array.Clear(plain, 0, plain.Length); }
