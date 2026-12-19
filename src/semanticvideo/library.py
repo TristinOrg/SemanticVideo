@@ -74,6 +74,15 @@ class Library:
         parsed = parse_query(query)
         keys = {token[:3] for token in _terms(parsed.text)}
         if not keys:
+            # Textual filters are conjunctive. Seed from one indexed label,
+            # then let search() check the requested field and remaining bounds.
+            for field, value in parsed.filters:
+                if field not in {"after", "before", "status", "video", "kind"}:
+                    tokens = _terms(value)
+                    if tokens:
+                        keys.add(tokens[0][:3])
+                        break
+        if not keys:
             if parsed.filters:
                 yield from self.records()
             return

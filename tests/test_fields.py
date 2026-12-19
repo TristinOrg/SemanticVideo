@@ -78,6 +78,11 @@ def test_fields_and_library(tmp_path: Path) -> None:
         assert hits[0].record.artifact_ids == ("frame",)
         assert hits[0].record.evidence_time == doc.annotations[0].time_range.start
     assert len(search(catalog.records(), "video:travel 主体:汽车")) == 1
+    assert len(list(catalog.candidates("ocr:EXIT"))) < len(list(catalog.records()))
+    assert (
+        search(catalog.records(), "kind:scene", limit=1)
+        == search(catalog.records(), "kind:scene")[:1]
+    )
     for q in (
         "before:41.2 主体:汽车",
         "after:47.8 主体:汽车",

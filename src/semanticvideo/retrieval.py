@@ -170,33 +170,38 @@ def search(
     if not query_terms and not criteria.filters:
         return ()
     normalized_query = criteria.text
-    hits: list[SearchHit] = []
-    for record in records:
-        if not criteria.accepts(
-            record.kind,
-            record.source_id,
-            record.media_uri,
-            record.time_range,
-            record.fields,
-        ):
-            continue
-        phrase = (
-            normalized_query in unicodedata.normalize("NFKC", record.text).casefold()
-        )
-        overlap = query_terms & set(record.terms)
-        if not overlap and not phrase:
-            continue
-        score = 1.0 if phrase else 0.85 * len(overlap) / len(query_terms)
-        hits.append(SearchHit(record=record, score=score))
+    from heapq import nsmallest
+
+    def matches() -> Iterable[SearchHit]:
+        for record in records:
+            if not criteria.accepts(
+                record.kind,
+                record.source_id,
+                record.media_uri,
+                record.time_range,
+                record.fields,
+            ):
+                continue
+            phrase = (
+                normalized_query
+                in unicodedata.normalize("NFKC", record.text).casefold()
+            )
+            overlap = query_terms & set(record.terms)
+            if not overlap and not phrase:
+                continue
+            score = 1.0 if phrase else 0.85 * len(overlap) / len(query_terms)
+            yield SearchHit(record=record, score=score)
+
     return tuple(
-        sorted(
-            hits,
+        nsmallest(
+            limit,
+            matches(),
             key=lambda item: (
                 -item.score,
                 item.record.document_id,
                 item.record.source_id,
             ),
-        )[:limit]
+        )
     )
 
 

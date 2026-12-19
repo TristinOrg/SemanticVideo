@@ -362,7 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     index_parser.add_argument("-o", "--output", required=True, type=Path)
 
     search_parser = commands.add_parser(
-        "search", help="Search a derived SemanticVideo JSONL index."
+        "search", help="Search a JSONL or SQLite index with field and time filters."
     )
     search_parser.add_argument("index", type=Path)
     search_parser.add_argument("query")
