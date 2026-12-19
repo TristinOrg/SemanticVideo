@@ -322,6 +322,11 @@ def build_parser() -> argparse.ArgumentParser:
     focus.add_argument("--start", type=_non_negative_float, required=True)
     focus.add_argument("--duration", type=_positive_float, required=True)
     focus.add_argument("--count", type=_frame_count, default=3)
+    migrate_parser = commands.add_parser(
+        "migrate", help="Upgrade a compatible sidecar to 0.3."
+    )
+    migrate_parser.add_argument("manifest", type=Path)
+    migrate_parser.add_argument("--output", "-o", type=Path, required=True)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -492,6 +497,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                 )
             )
+            return 0
+        if args.command == "migrate":
+            from semanticvideo.lifecycle import migrate
+
+            _write_document_atomic(migrate(_read_document(args.manifest)), args.output)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library
