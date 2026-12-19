@@ -64,6 +64,7 @@ button:disabled{opacity:.55;cursor:default}button[data-state="rejected"]{opacity
 <small>主体:汽车 · ocr:EXIT · after:10 before:30</small>
 <footer style="margin:16px 0"><h2>Observations</h2><output id="total"></output></footer>
 <div id="list"></div>
+<footer id="pages" style="display:none;margin-top:10px"><button id="previous">Previous</button><output id="page"></output><button id="next">Next</button></footer>
 </aside></div>
 <section id="plans" style="display:grid;gap:6px;margin-top:16px"></section>
 <details><summary>Analysis coverage and run history</summary><pre id="runs"></pre></details>
@@ -161,17 +162,30 @@ function showPlans(){
    if(seg?.annotation_ids?.some(id=>byId.get(id)?.status==='rejected'&&['scene','editorial'].includes(byId.get(id)?.kind))){
     button.disabled=true;button.textContent+=' · Rejected — regenerate plan'
    }
-   button.onclick=()=>{if(scene)select(scene);if(src)video.currentTime=sec(clip.source_range.start)}
+   button.onclick=()=>{if(scene){current=scene;$('search').value='';$('kind').value='scene';draw()}if(src)video.currentTime=sec(clip.source_range.start)}
    box.append(button)
   }
  }
 }
 $('kind').onchange=draw
-function draw(){
+const pageSize=80
+let offset=0
+$('previous').onclick=()=>draw(-1)
+$('next').onclick=()=>draw(1)
+function draw(step=0){
  const q=norm($('search').value)
- const rows=items.filter(r=>matches(r,q,$('kind').value))
+ const kind=$('kind').value
+ const matchesList=items.filter(r=>matches(r,q,kind))
+ if(step===1||step===-1)offset+=step*pageSize
+ else offset=Math.floor(Math.max(0,matchesList.indexOf(current))/pageSize)*pageSize
+ offset=Math.max(0,Math.min(offset,Math.floor((matchesList.length-1)/pageSize)*pageSize))
+ const rows=matchesList.slice(offset,offset+pageSize)
+ $('pages').style.display=matchesList.length>pageSize?'flex':'none'
+ $('previous').disabled=offset===0
+ $('next').disabled=offset+rows.length>=matchesList.length
+ $('page').textContent=(offset+1)+'–'+(offset+rows.length)+' / '+matchesList.length
  $('list').replaceChildren();$('rail').replaceChildren()
- $('total').textContent=rows.length+' of '+items.length
+ $('total').textContent=matchesList.length+' of '+items.length
  for(const r of rows){
   const start=sec(r.time_range.start),span=sec(r.time_range.duration)
   const button=document.createElement('button')
@@ -187,7 +201,7 @@ function draw(){
   $('list').append(button)
  }
  if(rows.length)select(rows.includes(current)?current:rows[0])
- else { $('review').style.display='none'; $('quote').textContent=items.length?'No matching observations':'No timed observations'; $('stamp').textContent=''; $('position').textContent=''; $('details').textContent='' }
+ else { current=null; $('review').style.display='none'; $('quote').textContent=items.length?'No matching observations':'No timed observations'; $('stamp').textContent=''; $('position').textContent=''; $('details').textContent='' }
 }
 $('file').onchange=e=>{
  const f=e.target.files[0];if(!f)return

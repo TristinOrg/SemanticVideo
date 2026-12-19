@@ -52,6 +52,17 @@ def check(channel: str | None) -> None:
         page.click("#reject")
         assert "rejected" in page.inner_text("#status")
         page.click("#undo")
+        page.evaluate("""() => {
+          const clone=JSON.parse(document.getElementById('data').textContent)
+          clone.annotations=Array.from({length:180},(_,i)=>({...clone.annotations[0],id:'scene.'+i}))
+          openDocument(clone)
+        }""")
+        assert page.locator("#list button").count() == 80
+        page.click("#next")
+        assert page.locator("#page").inner_text().startswith("81")
+        page.click("#previous")
+        page.fill("#search", "ocr:zzzz")
+        assert not page.locator("#pages").is_visible()
         assert not errors, errors
         browser.close()
 
