@@ -165,3 +165,19 @@ def test_similar_frames(tmp_path: Path) -> None:
         paths.append(path)
     assert len(similar_frames(paths)) == 1
     assert main(["tracks", str(paths[0])]) == 0
+
+
+def test_postings_match_scan(tmp_path: Path) -> None:
+    from semanticvideo.library import Library
+
+    db = Library(tmp_path / "test.db")
+    doc = document()
+    manifest = tmp_path / "video.json"
+    for word in ("Tokyo", "京都市"):
+        row = doc.moments[0].model_copy(update={"summary": word, "objects": ()})
+        manifest.write_bytes(
+            doc.model_copy(update={"moments": (row,)}).model_dump_json().encode()
+        )
+        db.ingest(manifest)
+        for term in ("kyo", "京都", "京", "市", "absent", "Tokyo 京都"):
+            assert search(db.candidates(term), term) == search(db.records(), term)

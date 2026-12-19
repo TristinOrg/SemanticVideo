@@ -1,11 +1,12 @@
 """Portable manifests remain authoritative over this local catalog."""
 
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 
-from semanticvideo.retrieval import SearchRecord, index_document
+from semanticvideo.retrieval import SearchRecord, _terms, index_document
 from semanticvideo.schema import SemanticVideoDocument
 
 
@@ -19,6 +20,11 @@ class Library:
                 id TEXT PRIMARY KEY, path TEXT UNIQUE, digest TEXT, uri TEXT);
             CREATE TABLE IF NOT EXISTS records(asset TEXT,payload TEXT);
             CREATE INDEX IF NOT EXISTS by_asset ON records(asset);
+            CREATE TABLE IF NOT EXISTS postings(
+                token TEXT,asset TEXT,ordinal INTEGER,PRIMARY KEY(token,asset,ordinal));
+            CREATE INDEX IF NOT EXISTS postings_by_asset ON postings(asset);
+            CREATE TABLE IF NOT EXISTS indexed_records(
+                asset TEXT,ordinal INTEGER,payload TEXT,PRIMARY KEY(asset,ordinal));
             """)
 
     def ingest(self, path: Path) -> int:
@@ -28,6 +34,12 @@ class Library:
         digest = document.media.checksum
         with closing(sqlite3.connect(self.path)) as db, db:
             location = str(path.resolve())
+            for table in ("postings", "indexed_records"):
+                db.execute(
+                    f"DELETE FROM {table} WHERE asset IN "
+                    "(SELECT id FROM assets WHERE path=? OR id=?)",
+                    (location, asset),
+                )
             db.execute(
                 "DELETE FROM records WHERE asset IN "
                 "(SELECT id FROM assets WHERE path=? OR id=?)",
@@ -43,15 +55,53 @@ class Library:
                 ),
             )
             db.executemany(
-                "INSERT INTO records VALUES (?,?)",
-                ((asset, row.model_dump_json()) for row in rows),
+                "INSERT INTO indexed_records VALUES(?,?,?)",
+                ((asset, i, r.model_dump_json()) for i, r in enumerate(rows)),
+            )
+            db.executemany(
+                "INSERT INTO postings VALUES(?,?,?)",
+                (
+                    (token, asset, i)
+                    for i, r in enumerate(rows)
+                    for token in grams(r.text)
+                ),
             )
         return len(rows)
 
+    def candidates(self, query: str) -> Iterator[SearchRecord]:
+        # A match on any query term or substring must contain its first n-gram.
+        keys = {token[:3] for token in _terms(query)}
+        if not keys:
+            return
+        if len(keys) > 500:
+            yield from self.records()
+            return
+        with closing(sqlite3.connect(self.path)) as db:
+            legacy = db.execute("SELECT 1 FROM records LIMIT 1").fetchone()
+            if legacy:
+                yield from self.records()
+                return
+            marks = ",".join("?" for _ in keys)
+            sql = (
+                "SELECT payload FROM indexed_records JOIN "
+                "(SELECT DISTINCT asset,ordinal FROM postings "
+                f"WHERE token IN ({marks})) USING(asset,ordinal) ORDER BY asset,ordinal"
+            )
+            for row in db.execute(sql, tuple(sorted(keys))):
+                yield SearchRecord.model_validate_json(row[0])
+
     def records(self) -> Iterator[SearchRecord]:
         with closing(sqlite3.connect(self.path)) as db:
-            for row in db.execute("SELECT payload FROM records ORDER BY asset"):
+            for row in db.execute(
+                "SELECT payload FROM (SELECT asset,payload FROM records "
+                "UNION ALL SELECT asset,payload FROM indexed_records) ORDER BY asset"
+            ):
                 yield SearchRecord.model_validate_json(row[0])
+
+
+def grams(text: str) -> set[str]:
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return {text[i : i + n] for i in range(len(text)) for n in (1, 2, 3)}
 
 
 def duplicates(paths: list[Path]) -> list[list[str]]:

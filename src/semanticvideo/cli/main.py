@@ -796,7 +796,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not args.index.is_file():
                 raise ValueError("index not found")
             hits = search(
-                Library(args.index).records()
+                Library(args.index).candidates(args.query)
                 if args.index.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
                 else load_index(args.index),
                 args.query,
