@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-20
+
+- Default to local signals and require explicit selection for cloud vision.
+- Provide a standalone HTML reviewer and Windows x64 portable build.
+- Add fixed-budget motion sampling, local object tracks and sound classification.
+- Publish reproducible real-footage timings and visual retrieval checks.
 
 - Check source identity, merge coverage and resume per-stage analysis.
 - Search local libraries, inspect timed evidence and review in offline Studio.
@@ -8,7 +13,7 @@
 - Support multi-source stories, paced cuts, proxy output and typed migration.
 - New agent tasks bind response templates to media and frame checksums.
   Regenerate older unbound bundles before using the CLI import path.
-- Package and document schema versions remain unchanged until release.
+- Keep document schema 0.3.0 compatible with existing manifests.
 
 ## 0.3.0 - 2026-08-12
 
