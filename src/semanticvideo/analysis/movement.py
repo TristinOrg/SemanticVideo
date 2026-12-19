@@ -83,7 +83,7 @@ def movement(
     if len(rows) < 2:
         return motion, None, None
     changes = [math.hypot(x - a, y - b) for (x, y, _), (a, b, _) in pairwise(rows)]
-    stability: float | None = round(1 / (1 + mean(changes)), 4)
+    stability = round(1 / (1 + mean(changes)), 4)
     dx = mean(r[0] for r in rows)
     dy = mean(r[1] for r in rows)
     direction = None
@@ -94,5 +94,5 @@ def movement(
     elif motion < 0.1:
         direction = "static"
     elif all(x == y == 0 for x, y, _ in rows):
-        stability = None
+        return motion, None, None
     return motion, stability, direction

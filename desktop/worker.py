@@ -102,6 +102,10 @@ def analyze(source, folder, config, session):
         source,
         describer=DesktopDescriber(config, session),
         language="zh",
+        subtitles=next(
+            (p for ext in (".srt", ".vtt") if (p := source.with_suffix(ext)).is_file()),
+            None,
+        ),
         interval_seconds=spacing,
         sample_limit=None if bundled else config["limit"],
         include={"technical", "checksum"},

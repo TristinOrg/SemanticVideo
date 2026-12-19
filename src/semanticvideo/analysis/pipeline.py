@@ -107,6 +107,7 @@ def analyze_video(
     include: Collection[str] = (),
     transcriber: Transcriber | None = None,
     transcript: TranscriptResult | None = None,
+    subtitles: Path | None = None,
     imported_location: LocationInfo | None = None,
     motion_frames: bool = False,
     sound_model: Path | None = None,
@@ -252,6 +253,16 @@ def analyze_video(
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []
     transcript_result = transcript
+    subtitle_failure = False
+    if subtitles:
+        if transcript or transcriber:
+            raise ValueError("choose one transcript source")
+        from semanticvideo.analysis.transcription import read_subtitles
+
+        try:
+            transcript_result = read_subtitles(subtitles)
+        except (ValueError, OSError):
+            subtitle_failure = True
     with (
         tempfile.TemporaryDirectory(prefix="semanticvideo-") as temp_directory,
         ThreadPoolExecutor(max_workers=workers) as pool,
@@ -462,6 +473,7 @@ def analyze_video(
         status=CapabilityStatus.OMITTED,
         message="source has no supported audio stream",
     )
+    pulse: float | None = None
     audio_levels: dict[str, AudioLevels] = {}
     if any(isinstance(stream, AudioStream) for stream in inspected.streams):
         try:
@@ -489,6 +501,16 @@ def analyze_video(
             audio_levels = {
                 item.shot_id: levels_for(item.time_range) for item in observations
             }
+            if interval_seconds and not all(
+                row.is_silence for row in audio_levels.values()
+            ):
+                import subprocess
+                from contextlib import suppress
+
+                from semanticvideo.analysis.rhythm import estimate_bpm
+
+                with suppress(ValueError, subprocess.TimeoutExpired):
+                    pulse = estimate_bpm(media_path, ffmpeg_executable)
             audio_capability = CapabilityReport(
                 name="audio_levels", status=CapabilityStatus.COMPLETE
             )
@@ -719,14 +741,24 @@ def analyze_video(
         status=CapabilityStatus.OMITTED,
         message="no transcriber or agent transcript supplied",
     )
+    if subtitle_failure:
+        transcription_capability = CapabilityReport(
+            name="transcript",
+            status=CapabilityStatus.FAILED,
+            message="Could not parse local subtitles",
+        )
     if transcript_result is not None:
         if transcriber is None:
             transcript_generator = GeneratorInfo(
-                name="semanticvideo-agent-response", version="1", provider="agent"
+                name="semanticvideo-subtitles"
+                if subtitles
+                else "semanticvideo-agent-response",
+                version="1",
+                provider="sidecar" if subtitles else "agent",
             )
             transcript_source = ProvenanceSource.IMPORT
             transcript_status = AnnotationStatus.MACHINE_GENERATED
-            transcript_provider = "external-agent"
+            transcript_provider = "sidecar" if subtitles else "external-agent"
         else:
             transcript_generator = GeneratorInfo(
                 name=transcriber.name,
@@ -750,10 +782,12 @@ def analyze_video(
             name="transcript",
             status=(
                 CapabilityStatus.COMPLETE
-                if transcript_result.segments
+                if transcript_annotations and not subtitles
                 else CapabilityStatus.PARTIAL
             ),
             provider=transcript_provider,
+            analyzed_fields=("speech.text",),
+            covered_ranges=tuple(a.time_range for a in transcript_annotations),
             message=None
             if transcript_result.segments
             else "transcript has no segments",
@@ -811,6 +845,19 @@ def analyze_video(
         audio_capability,
         location_capability,
     )
+    if interval_seconds is not None:
+        capabilities = (
+            (
+                *capabilities,
+                CapabilityReport(
+                    name="sound_events",
+                    status=CapabilityStatus.OMITTED,
+                    message="No sound classifier supplied. Levels and pulse do not establish music or ambience.",
+                ),
+            )
+            if not sound_model
+            else capabilities
+        )
     if sound_model and sound_labels:
         from semanticvideo.analysis.sounds import classify
 
@@ -852,6 +899,7 @@ def analyze_video(
             "interval_seconds": interval_seconds,
             "model": describer.model,
             "samples": len(ranges),
+            "pulse_bpm_first_120s": pulse,
             "detected_cuts_seconds": [float(c) for c in cuts],
             "stages": list(results),
             "scene_threshold": scene_threshold,

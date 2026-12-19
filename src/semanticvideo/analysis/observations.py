@@ -54,7 +54,7 @@ def enrich(
                         duration=RationalTime(value=1, rate=1000000),
                     )
                 )
-        ids = []
+        ids: list[str] = []
         for label in dict.fromkeys((*v.subjects, *v.objects)):
             key = label.strip().casefold()
             if not key:
@@ -123,7 +123,7 @@ def enrich(
             status=CapabilityStatus.PARTIAL if spans else CapabilityStatus.OMITTED,
             analyzed_fields=(k,) if spans else (),
             covered_ranges=tuple(spans),
-            message=f"{len(spans)}/{len(segments)} samples with evidence. Empty means unknown.",
+            message=f"{len(spans)}/{len(segments)} observed. Empty is unknown.",
         )
         for k, spans in covered.items()
     ]

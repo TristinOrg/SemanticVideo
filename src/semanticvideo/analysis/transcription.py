@@ -117,3 +117,34 @@ def extract_audio(
         )
     if not output.is_file() or output.stat().st_size == 0:
         raise FFmpegExecutionError("audio extraction", 0, "no audio file was written")
+
+
+def read_subtitles(path: Path) -> TranscriptResult:
+    """Read local UTF-8 SRT or WebVTT cues without calling a speech provider."""
+    import re
+
+    if path.stat().st_size > 8_000_000:
+        raise ValueError("subtitle file too large")
+
+    def seconds(stamp: str) -> float:
+        total = 0.0
+        for part in stamp.replace(",", ".").split(":"):
+            total = total * 60 + float(part)
+        return total
+
+    cues = []
+    for block in re.split(r"\n[ \t]*\n", path.read_text(encoding="utf-8-sig")):
+        match = re.search(r"(?m)^([\d:]+[.,]\d+)\s*-->\s*([\d:]+[.,]\d+).*\n", block)
+        if match:
+            text = re.sub("<[^>]*>", "", block[match.end() :]).strip()
+            if text:
+                cues.append(
+                    TranscriptSegmentResult(
+                        text=text,
+                        start_seconds=seconds(match[1]),
+                        end_seconds=seconds(match[2]),
+                    )
+                )
+    if not cues:
+        raise ValueError("no timed captions")
+    return TranscriptResult(language="und", segments=tuple(cues))

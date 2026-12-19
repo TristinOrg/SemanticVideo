@@ -28,12 +28,12 @@ def tempo(energy: list[float], hz: int = 100) -> float:
     return round(60 * hz / lag, 3)
 
 
-def estimate_bpm(music: Path) -> float:
+def estimate_bpm(music: Path, executable: str = "ffmpeg") -> float:
     if not music.is_file():
         raise ValueError("music source must be local")
     result = subprocess.run(
         [
-            "ffmpeg",
+            executable,
             "-v",
             "error",
             "-nostdin",
