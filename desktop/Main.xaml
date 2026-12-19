@@ -1,0 +1,113 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="SemanticVideo" Width="990" Height="750" MinWidth="800" MinHeight="650"
+ WindowStartupLocation="CenterScreen" Background="#101419" Foreground="#F2F6FA"
+ FontFamily="Microsoft YaHei UI" FontSize="14" AllowDrop="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#283341"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Padding" Value="18,10"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#438E81"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="ListBox">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ListBoxItem">
+      <Border Name="Tile" Margin="0,2,5,2" Padding="7" BorderThickness="1" BorderBrush="Transparent" CornerRadius="7">
+       <ContentPresenter/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#26303D"/></Trigger>
+       <Trigger Property="IsSelected" Value="True">
+        <Setter TargetName="Tile" Property="Background" Value="#203B38"/>
+        <Setter TargetName="Tile" Property="BorderBrush" Value="#70E4BF"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <DockPanel Background="#101419" Margin="24">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,22">
+   <Button Name="Pick" DockPanel.Dock="Right" Content="＋  添加视频" Background="#70E4BF" Foreground="#102726" FontWeight="Bold"/>
+   <Button Name="Folder" DockPanel.Dock="Right" Content="所有结果" Margin="0,0,10,0"/>
+   <Path Fill="#70E4BF" Data="M0,4 L10,4 10,31 0,31 Z M15,4 L36,17.5 15,31 Z" VerticalAlignment="Center"/>
+   <TextBlock Text="SemanticVideo" FontSize="23" FontWeight="Bold" Margin="12,0" VerticalAlignment="Center"/>
+   <TextBlock Text="●   本地离线   /   CPU" Foreground="#70E4BF" FontSize="12" VerticalAlignment="Center"/>
+  </DockPanel>
+  <TextBlock DockPanel.Dock="Bottom" Margin="0,15,0,0" Foreground="#9EADBF" FontSize="12"
+    Text="MobileNet-SSD  ·  20 类目标  ·  约每秒采样一次     /     识别可能有误，请结合原片核对。"/>
+  <Border Name="Side" DockPanel.Dock="Left" Width="213" Background="#181F28" Padding="12" Margin="0,0,16,0" CornerRadius="14" Visibility="Collapsed">
+   <DockPanel>
+    <TextBlock Name="Total" DockPanel.Dock="Top" Foreground="#ABBDCC" Margin="7,6,0,12"/>
+    <ListBox Name="Jobs" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <StackPanel Width="148">
+        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}"/>
+        <TextBlock Text="{Binding Status}" Foreground="#9DB9BE" FontSize="12" Margin="0,5,0,0"/>
+       </StackPanel>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+   </DockPanel>
+  </Border>
+  <Border Name="Panel" CornerRadius="16" Background="#181F28" BorderBrush="#334051" BorderThickness="1" Padding="20">
+   <Grid>
+    <StackPanel Name="Intro" VerticalAlignment="Center" HorizontalAlignment="Center">
+     <Border CornerRadius="22" Background="#203B38" Width="88" Height="88">
+      <Path Stroke="#70E4BF" StrokeThickness="3" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+       Data="M1,13 L1,2 13,2 M31,2 L43,2 43,13 M43,31 L43,42 31,42 M13,42 L1,42 1,31 M16,12 L31,22 16,32 Z"/>
+     </Border>
+     <TextBlock Name="Heading" Text="拖入视频，开始 AI 分析" HorizontalAlignment="Center" Margin="0,24,0,10" FontSize="27" FontWeight="SemiBold"/>
+     <TextBlock Name="Hint" Text="自动标记人物、车辆和动物等目标，生成带时间点的预览。" MaxWidth="435" TextWrapping="Wrap" TextAlignment="Center" Foreground="#B2C2D3"/>
+     <ProgressBar Name="Bar" Width="350" Height="6" Background="#324052" BorderThickness="0" Foreground="#70E4BF" Margin="0,24,0,0" Visibility="Collapsed"/>
+     <Button Name="Action" Content="选择本地视频" Margin="0,26,0,0" HorizontalAlignment="Center" Padding="28,12" Background="#70E4BF" Foreground="#102726" FontWeight="Bold"/>
+     <TextBlock Text="MP4   ·   MOV   ·   MKV   ·   AVI   ·   WebM" HorizontalAlignment="Center" Foreground="#93A6BB" Margin="0,22,0,0" FontSize="12"/>
+     <TextBlock Text="支持批量拖入   /   视频留在本机" HorizontalAlignment="Center" Margin="0,8,0,0" Foreground="#93A6BB" FontSize="12"/>
+    </StackPanel>
+    <DockPanel Name="Result" Visibility="Collapsed">
+     <DockPanel DockPanel.Dock="Top">
+      <Button Name="Report" Content="打开报告" DockPanel.Dock="Right" Background="#70E4BF" Foreground="#102726"/>
+      <Button Name="Open" Content="结果目录" DockPanel.Dock="Right" Margin="0,0,8,0"/>
+      <TextBlock Name="Info" VerticalAlignment="Center" FontSize="13"/>
+     </DockPanel>
+     <TextBlock Name="Summary" DockPanel.Dock="Top" Foreground="#70E4BF" TextTrimming="CharacterEllipsis" Margin="0,12,0,12"/>
+     <ListBox Name="Frames" DockPanel.Dock="Bottom" Height="121" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+      <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <StackPanel>
+         <Image Width="106" Height="59" Source="{Binding File}" Stretch="Uniform" ToolTip="{Binding Caption}"/>
+         <TextBlock Text="{Binding Stamp}" FontFamily="Consolas" Margin="0,5,0,0" FontSize="12"/>
+        </StackPanel>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+     <TextBlock Name="Caption" DockPanel.Dock="Bottom" Margin="0,10" TextTrimming="CharacterEllipsis"/>
+     <Border Background="#0A0E12" CornerRadius="8"><Image Name="Preview" Stretch="Uniform"/></Border>
+    </DockPanel>
+   </Grid>
+  </Border>
+ </DockPanel>
+</Window>
