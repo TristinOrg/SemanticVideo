@@ -242,6 +242,12 @@ def assemble(cache, folder):
                 (media / Path(member).name).write_bytes(archive.read(member))
     shutil.copyfile(UI / "vision.py", runtime / "vision.py")
     shutil.copyfile(UI / "worker.py", runtime / "worker.py")
+    (folder / "SemanticVideo.cmd").write_text(
+        '@echo off\nsetlocal\nset "PATH=%~dp0runtime\\media-tools;%PATH%"\n'
+        '"%~dp0runtime\\python.exe" -I -B -m semanticvideo.cli.main %*\n',
+        encoding="ascii",
+        newline="\r\n",
+    )
     shutil.copy(ROOT / "LICENSE", folder)
     shutil.copy(UI / "README.md", folder)
     (folder / "SOURCES.txt").write_text("\n".join(notices), encoding="utf8")
@@ -292,6 +298,15 @@ def verify(archive, video, base):
         raise ValueError("second local job failed")
     manifest = json.loads((result / "video.semantic.json").read_text(encoding="utf8"))
     run = manifest["analysis_runs"][0]
+    if (
+        not manifest["segments"]
+        or not manifest["artifacts"]
+        or not any(a["kind"] == "quality" for a in manifest["annotations"])
+    ):
+        raise ValueError("missing shared SDK analysis")
+    for a in manifest["artifacts"]:
+        if not (result / a["uri"]).is_file():
+            raise ValueError("missing evidence")
     if (
         run["parameters"]["interval_seconds"] != 60
         or run["parameters"]["model"] != "Qwen3.5-0.8B-Q4_K_M"
