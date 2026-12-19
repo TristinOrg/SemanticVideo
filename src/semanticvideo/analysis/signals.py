@@ -38,6 +38,9 @@ class FrameSignals:
     sharpness_score: float
     motion_score: float
     average_hash: int
+    frame_quality: tuple[float, ...] = ()
+    clipped_fraction: float = 0
+    exposure_drift: float = 0
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ def analyze_representative_frames(frames: tuple[Path, ...]) -> FrameSignals:
     exposure_scores: list[float] = []
     sharpness_scores: list[float] = []
     hashes: list[int] = []
+    clipping = []
     for frame in frames:
         with Image.open(frame) as image:
             grayscale = image.convert("L")
@@ -76,6 +80,7 @@ def analyze_representative_frames(frames: tuple[Path, ...]) -> FrameSignals:
             histogram = grayscale.histogram()
             pixels = max(1, sum(histogram))
             clipped = (sum(histogram[:5]) + sum(histogram[-5:])) / pixels
+            clipping.append(clipped)
             centered = 1 - abs(mean - 127.5) / 127.5
             exposure_scores.append(_unit(centered * (1 - clipped)))
 
@@ -94,6 +99,12 @@ def analyze_representative_frames(frames: tuple[Path, ...]) -> FrameSignals:
         exposure_score=exposure,
         sharpness_score=sharpness,
         motion_score=_unit(motion * 2),
+        frame_quality=tuple(
+            0.45 * e + 0.55 * s
+            for e, s in zip(exposure_scores, sharpness_scores, strict=True)
+        ),
+        clipped_fraction=sum(clipping) / len(clipping),
+        exposure_drift=max(exposure_scores) - min(exposure_scores),
         average_hash=hashes[len(hashes) // 2],
     )
 

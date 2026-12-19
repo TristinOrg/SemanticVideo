@@ -381,6 +381,8 @@ def analyze_video(
                     reasons=(
                         f"exposure={item.frame_signals.exposure_score:.3f}",
                         f"sharpness={item.frame_signals.sharpness_score:.3f}",
+                        f"clipping={item.frame_signals.clipped_fraction:.3f}",
+                        f"exposure_drift={item.frame_signals.exposure_drift:.3f}",
                         f"visual_change={item.frame_signals.motion_score:.3f}",
                     ),
                     warnings=() if usable else ("low deterministic image quality",),
