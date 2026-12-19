@@ -126,3 +126,13 @@ def test_add_edit_plan_revalidates_manifest() -> None:
 
     assert len(document.edit_plans) == 0
     assert len(updated.edit_plans) == 1
+
+
+def test_story() -> None:
+    from semanticvideo.editing.story import plan_story
+
+    doc = _document()
+    plan = plan_story([doc], ["*", "*"], 3)
+    assert [b.clip.source_segment_id for b in plan.beats] == ["shot.2", "shot.3"]
+    with pytest.raises(ValueError):
+        plan_story([doc], ["absent"])
