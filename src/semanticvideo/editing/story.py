@@ -26,6 +26,7 @@ def plan_story(
     automatic = not queries
     if len({d.document_id for d in documents}) != len(documents):
         raise ValueError("provide beats and unique documents")
+    approved: set[tuple[str, str]] = set()
     candidates = []
     for doc in documents:
         rows = index_document(doc)
@@ -35,7 +36,12 @@ def plan_story(
             )
         except EditPlanningError:
             continue
+        preferred = plan.parameters["approved_segments"]
+        assert isinstance(preferred, list)
+        reviewed_ids = {key for key in preferred if isinstance(key, str)}
         for clip in plan.clips:
+            if clip.source_segment_id in reviewed_ids:
+                approved.add((doc.document_id, clip.source_segment_id))
             span = clip.source_range
             evidence = [
                 r
@@ -62,7 +68,7 @@ def plan_story(
             if len(beats) == len(queries) - 1
             else "detail"
         )
-        for index, (asset, _candidate, matches) in enumerate(candidates):
+        for index, (asset, candidate, matches) in enumerate(candidates):
             hits = search(matches, query, limit=1)
             if hits or query == "*":
                 score = hits[0].score if hits else 0.0
@@ -76,10 +82,12 @@ def plan_story(
                     score += 2 * bool(role_words & tags) + (asset not in seen)
                     score += len(tags & previous) / max(1, len(tags | previous))
                     score += 0.25 / (index + 1)
-                scored.append((score, -index))
+                scored.append(
+                    ((asset, candidate.source_segment_id) in approved, score, -index)
+                )
         if not scored:
             raise ValueError(f"no unused shot for {query}")
-        key, clip, evidence_rows = candidates.pop(-max(scored)[1])
+        key, clip, evidence_rows = candidates.pop(-max(scored)[-1])
         seen.add(key)
         previous = {t for row in evidence_rows for t in row.terms}
         beats.append(

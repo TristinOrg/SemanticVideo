@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from bisect import bisect_left, bisect_right
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from fractions import Fraction
+from math import isfinite
 
 from semanticvideo.errors import EditPlanningError
 from semanticvideo.schema import (
@@ -12,6 +14,7 @@ from semanticvideo.schema import (
     EditorialAnnotation,
     EditPlan,
     RationalTime,
+    SceneAnnotation,
     Segment,
     SemanticVideoDocument,
     TimeRange,
@@ -25,6 +28,8 @@ class _Candidate:
     score: float
     duplicate_group: str | None
     reason: str
+    anchor: Fraction | None
+    approved: bool
 
 
 def create_edit_plan(
@@ -38,40 +43,73 @@ def create_edit_plan(
     protect_speech: bool = False,
     name: str = "Automatic rough cut",
 ) -> EditPlan:
-    """Select usable, non-duplicate shots and satisfy an optional duration target."""
+    """Rank eligible shots after applying scene and editorial review.
 
-    if target_duration_seconds is not None and target_duration_seconds <= 0:
+    Rejection on either linked record vetoes a shot. Explicitly approved shots
+    rank above unreviewed ones but must still satisfy usability and pacing.
+    The target is an upper bound, even if a protected utterance removes a clip.
+    """
+
+    if target_duration_seconds is not None and (
+        not isfinite(target_duration_seconds) or target_duration_seconds <= 0
+    ):
         raise ValueError("target duration must be greater than zero")
-    if minimum_clip_seconds <= 0:
+    if not isfinite(minimum_clip_seconds) or minimum_clip_seconds <= 0:
         raise ValueError("minimum clip duration must be greater than zero")
-    if maximum_clip_seconds is not None and maximum_clip_seconds <= 0:
+    if maximum_clip_seconds is not None and (
+        not isfinite(maximum_clip_seconds) or maximum_clip_seconds <= 0
+    ):
         raise ValueError("maximum clip duration must be greater than zero")
     if maximum_clip_seconds is not None and maximum_clip_seconds < minimum_clip_seconds:
         raise ValueError("maximum clip duration cannot be shorter than the minimum")
 
-    candidates = _candidates(document, maximum_clip_seconds=maximum_clip_seconds)
+    if bpm is not None and (not isfinite(bpm) or bpm <= 0):
+        raise ValueError("bpm must be positive")
+    candidates = _candidates(document)
     if not candidates:
         raise EditPlanningError("manifest contains no usable shot candidates")
-    deduplicated = _best_per_duplicate_group(candidates)
-    ranked = sorted(deduplicated, key=lambda item: (-item.score, item.segment.id))
-    selected = _fit_duration(
-        ranked,
-        target_duration_seconds=target_duration_seconds,
-        minimum_clip_seconds=minimum_clip_seconds,
+
+    minimum = Fraction(str(minimum_clip_seconds))
+    maximum = Fraction(str(maximum_clip_seconds)) if maximum_clip_seconds else None
+    remaining = (
+        Fraction(str(target_duration_seconds)) if target_duration_seconds else None
     )
+    beat = Fraction(60) / Fraction(str(bpm)) if bpm else None
+    speech = _speech_ranges(document) if protect_speech else []
+    selected: list[_Candidate] = []
+    groups: set[str] = set()
+    for item in sorted(
+        candidates, key=lambda c: (not c.approved, -c.score, c.segment.id)
+    ):
+        if remaining is not None and remaining < minimum:
+            break
+        if item.duplicate_group in groups:
+            continue
+        length = item.source_range.duration_fraction
+        reason = item.reason
+        if maximum is not None and length > maximum:
+            length = maximum
+            reason += "; capped for pacing"
+        if remaining is not None and length > remaining:
+            length = remaining
+            reason += "; trimmed to target duration"
+        if beat or protect_speech:
+            reason += "; paced"
+        span = _place(item, length, minimum, beat, speech)
+        if span is None:
+            continue
+        # Charge only usable footage. Another take can replace a blocked duplicate.
+        selected.append(replace(item, source_range=span, reason=reason))
+        if item.duplicate_group is not None:
+            groups.add(item.duplicate_group)
+        if remaining is not None:
+            remaining -= span.duration_fraction
     if not selected:
+        if beat or protect_speech:
+            raise EditPlanningError("no safe cut satisfies pacing constraints")
         raise EditPlanningError("duration constraints removed every candidate")
     if preserve_source_order:
         selected.sort(key=lambda item: item.source_range.start_fraction)
-
-    if bpm is not None and bpm <= 0:
-        raise ValueError("bpm must be positive")
-    if bpm is not None or protect_speech:
-        selected = _pace(
-            document, selected, bpm, protect_speech, Fraction(str(minimum_clip_seconds))
-        )
-        if not selected:
-            raise EditPlanningError("no safe cut satisfies pacing constraints")
     clips = tuple(
         EditClip(
             id=f"edit.clip.{index + 1:04d}",
@@ -101,6 +139,9 @@ def create_edit_plan(
             "bpm": bpm,
             "protect_speech": protect_speech,
             "preserve_source_order": preserve_source_order,
+            "approved_segments": [
+                item.segment.id for item in selected if item.approved
+            ],
         },
     )
 
@@ -118,43 +159,57 @@ def add_edit_plan(
     return SemanticVideoDocument.model_validate(data)
 
 
-def _candidates(
-    document: SemanticVideoDocument, *, maximum_clip_seconds: float | None
-) -> list[_Candidate]:
-    annotations = {annotation.id: annotation for annotation in document.annotations}
+def _reviewed_shots(
+    document: SemanticVideoDocument,
+) -> dict[str, tuple[SceneAnnotation | EditorialAnnotation, ...]]:
+    annotations = {
+        a.id: a
+        for a in document.annotations
+        if isinstance(a, (SceneAnnotation, EditorialAnnotation))
+    }
+    return {
+        segment.id: tuple(
+            annotations[k] for k in segment.annotation_ids if k in annotations
+        )
+        for segment in document.segments
+    }
+
+
+def _candidates(document: SemanticVideoDocument) -> list[_Candidate]:
+    linked = _reviewed_shots(document)
     candidates: list[_Candidate] = []
     for segment in document.segments:
         if segment.kind != "shot":
             continue
-        editorial = next(
-            (
-                annotation
-                for annotation_id in segment.annotation_ids
-                if isinstance(
-                    (annotation := annotations.get(annotation_id)),
-                    EditorialAnnotation,
-                )
-                and annotation.status != "rejected"
-            ),
-            None,
+        records = linked[segment.id]
+        if any(a.status == "rejected" for a in records):
+            continue
+        approved = any(a.status == "human_reviewed" for a in records)
+        editorial = max(
+            (a for a in records if isinstance(a, EditorialAnnotation)),
+            key=lambda a: a.status == "human_reviewed",
+            default=None,
         )
         if editorial is not None and editorial.value.usable is False:
             continue
-        source_range = (
-            editorial.value.recommended_range
-            if editorial is not None and editorial.value.recommended_range is not None
-            else segment.time_range
-        )
-        capped = False
-        if (
-            maximum_clip_seconds is not None
-            and source_range.duration_fraction > Fraction(str(maximum_clip_seconds))
-        ):
-            source_range = TimeRange(
-                start=source_range.start,
-                duration=_time(Fraction(str(maximum_clip_seconds))),
-            )
-            capped = True
+        span = segment.time_range
+        anchors = [t.fraction for t in segment.representative_times]
+        if editorial and (recommended := editorial.value.recommended_range):
+            lo = max(span.start_fraction, recommended.start_fraction)
+            hi = min(span.end_fraction, recommended.end_fraction)
+            if hi <= lo:
+                continue
+            inside = [t for t in anchors if lo <= t < hi]
+            if not inside and anchors and editorial.status == "machine_generated":
+                # A machine-generated handle can trim away the only sampled frame.
+                # Shift this recommendation within the shot. Manual ranges are fixed.
+                length = hi - lo
+                lo = _center(span, length, anchors[len(anchors) // 2])
+                hi = lo + length
+                inside = [t for t in anchors if lo <= t < hi]
+            anchors = inside
+            span = _range(lo, hi)
+        anchor = anchors[len(anchors) // 2] if anchors else None
         interest = (
             editorial.value.interest_score
             if editorial is not None and editorial.value.interest_score is not None
@@ -172,118 +227,98 @@ def _candidates(
         candidates.append(
             _Candidate(
                 segment=segment,
-                source_range=source_range,
+                source_range=span,
+                anchor=anchor,
+                approved=approved,
                 score=score,
                 duplicate_group=duplicate_group,
                 reason=(
                     f"interest={interest:.3f}; quality={quality:.3f}"
-                    + ("; capped for pacing" if capped else "")
+                    + ("; human approved" if approved else "")
                 ),
             )
         )
     return candidates
 
 
-def _best_per_duplicate_group(candidates: list[_Candidate]) -> list[_Candidate]:
-    best: dict[str, _Candidate] = {}
-    unique: list[_Candidate] = []
-    for item in candidates:
-        if item.duplicate_group is None:
-            unique.append(item)
-            continue
-        previous = best.get(item.duplicate_group)
-        if previous is None or item.score > previous.score:
-            best[item.duplicate_group] = item
-    return [*unique, *best.values()]
-
-
-def _fit_duration(
-    candidates: list[_Candidate],
-    *,
-    target_duration_seconds: float | None,
-    minimum_clip_seconds: float,
-) -> list[_Candidate]:
-    if target_duration_seconds is None:
-        return list(candidates)
-    remaining = Fraction(str(target_duration_seconds))
-    minimum = Fraction(str(minimum_clip_seconds))
-    selected: list[_Candidate] = []
-    for item in candidates:
-        if remaining < minimum:
-            break
-        duration = item.source_range.duration_fraction
-        if duration <= remaining:
-            selected.append(item)
-            remaining -= duration
-            continue
-        selected.append(
-            _Candidate(
-                segment=item.segment,
-                source_range=TimeRange(
-                    start=item.source_range.start,
-                    duration=_time(remaining),
-                ),
-                score=item.score,
-                duplicate_group=item.duplicate_group,
-                reason=f"{item.reason}; trimmed to target duration",
-            )
-        )
-        remaining = Fraction(0)
-    return selected
-
-
 def _time(value: Fraction) -> RationalTime:
     return RationalTime(value=value.numerator, rate=value.denominator)
 
 
-def _pace(
-    document: SemanticVideoDocument,
-    candidates: list[_Candidate],
-    bpm: float | None,
-    protect: bool,
-    minimum: Fraction,
-) -> list[_Candidate]:
-    from dataclasses import replace
+def _range(start: Fraction, end: Fraction) -> TimeRange:
+    return TimeRange(start=_time(start), duration=_time(end - start))
 
-    speech = (
-        [
-            a.time_range
-            for a in document.annotations
-            if a.kind == "speech" and a.status != "rejected"
-        ]
-        if protect
-        else []
-    )
-    step = Fraction(60) / Fraction(str(bpm)) if bpm else None
-    result = []
-    for candidate in candidates:
-        span = candidate.source_range
-        start = span.start_fraction
-        end = span.end_fraction
-        for utterance in sorted(speech, key=lambda s: s.start_fraction):
-            if utterance.start_fraction < start < utterance.end_fraction:
-                start = utterance.end_fraction
+
+def _center(span: TimeRange, length: Fraction, anchor: Fraction | None) -> Fraction:
+    if anchor is None:
+        return span.start_fraction
+    preferred = anchor - length / 2
+    return max(span.start_fraction, min(preferred, span.end_fraction - length))
+
+
+def _speech_ranges(doc: SemanticVideoDocument) -> list[tuple[Fraction, Fraction]]:
+    """Merge overlap but keep adjoining utterances as legal cut points."""
+    merged: list[tuple[Fraction, Fraction]] = []
+    for start, end in sorted(
+        (a.time_range.start_fraction, a.time_range.end_fraction)
+        for a in doc.annotations
+        if a.kind == "speech" and a.status != "rejected"
+    ):
+        if merged and start < merged[-1][1]:
+            left, right = merged.pop()
+            merged.append((left, max(right, end)))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _place(
+    item: _Candidate,
+    length: Fraction,
+    minimum: Fraction,
+    beat: Fraction | None,
+    speech: list[tuple[Fraction, Fraction]],
+) -> TimeRange | None:
+    """Try the evidence-centered window and safe cuts around nearby utterances."""
+    if beat:
+        length = (length // beat) * beat
+    if length < minimum:
+        return None
+    span = item.source_range
+    preferred = _center(span, length, item.anchor)
+    left = span.start_fraction
+    right = span.end_fraction
+    first = bisect_right(speech, left, key=lambda pair: pair[1])
+    last = bisect_left(speech, right, key=lambda pair: pair[0])
+    if first == last:
+        return _range(preferred, preferred + length)
+    starts = {left, preferred}
+    for a, b in speech[first:last]:
+        starts.update((a, b, a - length, b - length))
+    best: tuple[bool, Fraction, Fraction, Fraction] | None = None
+    for start in sorted(starts):
+        if not left <= start <= right - minimum:
+            continue
+        i = bisect_left(speech, start, key=lambda pair: pair[0])
+        if i and speech[i - 1][1] > start:
+            continue
+        end = min(start + length, right)
         while end - start >= minimum:
-            if step:
-                end = start + ((end - start) // step) * step
-            if end - start < minimum:
-                break
-            crossing = [
-                s.start_fraction
-                for s in speech
-                if s.start_fraction < end < s.end_fraction
-            ]
-            if crossing:
-                end = min(crossing)
+            if beat:
+                end = start + ((end - start) // beat) * beat
+            i = bisect_left(speech, end, key=lambda pair: pair[0])
+            if i and speech[i - 1][1] > end:
+                end = speech[i - 1][0]
                 continue
-            result.append(
-                replace(
-                    candidate,
-                    source_range=TimeRange(
-                        start=_time(start), duration=_time(end - start)
-                    ),
-                    reason=candidate.reason + "; paced",
-                )
-            )
+            if end - start >= minimum:
+                if item.anchor is None:
+                    return _range(start, end)
+                witnessed = start <= item.anchor < end
+                rank = (witnessed, end - start, -abs(start - preferred), -start)
+                if best is None or rank > best:
+                    best = rank
             break
-    return result
+    if not best:
+        return None
+    start = -best[-1]
+    return _range(start, start + best[1])
