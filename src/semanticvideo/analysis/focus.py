@@ -21,6 +21,25 @@ def defaults(language: str = "eng") -> Registry:
     )
 
     def ocr(path: Path) -> str:
+        import os
+
+        if directory := os.environ.get("SEMANTICVIDEO_TESSDATA"):
+            from importlib import import_module
+
+            from PIL import Image
+
+            try:
+                engine = import_module("tesserocr")
+            except ImportError as exc:
+                raise ValueError(
+                    "install tesserocr for SEMANTICVIDEO_TESSDATA"
+                ) from exc
+            with (
+                engine.PyTessBaseAPI(path=directory, lang=language, psm=11) as api,
+                Image.open(path) as image,
+            ):
+                api.SetImage(image)
+                return str(api.GetUTF8Text()).strip()
         proc = subprocess.run(
             ["tesseract", str(path), "stdout", "-l", language],
             timeout=60,
@@ -59,3 +78,50 @@ def inspect_range(
             }
             rows.append(item)
     return rows
+
+
+def ocr_supplement(
+    doc: SemanticVideoDocument, rows: list[dict[str, JsonValue]], language: str
+) -> SemanticVideoDocument:
+    from semanticvideo.analysis.incremental import SemanticSupplement, apply_supplement
+    from semanticvideo.schema import (
+        CapabilityReport,
+        CapabilityStatus,
+        RationalTime,
+        SemanticMoment,
+    )
+
+    moments = []
+    ranges = []
+    for row in rows:
+        t = RationalTime.model_validate(row["time"])
+        span = TimeRange(start=t, duration=RationalTime(value=1, rate=t.rate * 1000000))
+        values = row["results"]
+        if not isinstance(values, dict) or "ocr" not in values:
+            raise ValueError("missing OCR result")
+        ranges.append(span)
+        text = str(values["ocr"]).strip()
+        if text:
+            moments.append(
+                SemanticMoment(
+                    id=f"ocr.{t.value}.{t.rate}",
+                    time_range=span,
+                    visible_text=(text,),
+                    summary=text,
+                )
+            )
+    return apply_supplement(
+        doc,
+        SemanticSupplement(
+            analyzer="tesseract-" + language,
+            capabilities=(
+                CapabilityReport(
+                    name="ocr",
+                    status=CapabilityStatus.PARTIAL,
+                    analyzed_fields=("visible_text",),
+                    covered_ranges=tuple(ranges),
+                ),
+            ),
+            moments=tuple(moments),
+        ),
+    )

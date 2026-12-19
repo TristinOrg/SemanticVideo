@@ -340,6 +340,9 @@ def build_parser() -> argparse.ArgumentParser:
     focus.add_argument(
         "--ocr", metavar="LANG", help="Run local Tesseract, e.g. eng+jpn"
     )
+    focus.add_argument(
+        "--save-ocr", action="store_true", help="Merge sampled text into this manifest."
+    )
     focus.add_argument("manifest", type=Path)
     focus.add_argument("--start", type=_non_negative_float, required=True)
     focus.add_argument("--duration", type=_positive_float, required=True)
@@ -589,17 +592,23 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             span = _optional_range(args.start, args.duration)
             assert span is not None
-            print(
-                json.dumps(
-                    inspect_range(
-                        _read_document(args.manifest),
-                        span,
-                        targets=("ocr", "quality") if args.ocr else ("quality",),
-                        registry=defaults(args.ocr or "eng"),
-                        count=args.count,
-                    )
-                )
+            if args.save_ocr and not args.ocr:
+                raise ValueError("--save-ocr requires --ocr")
+            doc = _read_document(args.manifest)
+            sampled = inspect_range(
+                doc,
+                span,
+                targets=("ocr", "quality") if args.ocr else ("quality",),
+                registry=defaults(args.ocr or "eng"),
+                count=args.count,
             )
+            if args.save_ocr:
+                from semanticvideo.analysis.focus import ocr_supplement
+
+                _write_document_atomic(
+                    ocr_supplement(doc, sampled, args.ocr), args.manifest
+                )
+            print(json.dumps(sampled))
             return 0
         if args.command == "migrate":
             from semanticvideo.lifecycle import migrate

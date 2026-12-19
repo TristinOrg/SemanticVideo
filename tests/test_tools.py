@@ -126,3 +126,14 @@ def test_undo_review(tmp_path: Path) -> None:
         == original.annotations
     )
     assert main(["undo-review", str(dest)]) == 1
+
+
+def test_timed_ocr() -> None:
+    from semanticvideo.analysis.focus import ocr_supplement
+
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    merged = ocr_supplement(
+        doc, [{"time": {"value": 1, "rate": 2}, "results": {"ocr": "EXIT"}}], "eng"
+    )
+    assert merged.moments[-1].visible_text == ("EXIT",)
+    assert merged.capabilities[-1].status == "partial"
