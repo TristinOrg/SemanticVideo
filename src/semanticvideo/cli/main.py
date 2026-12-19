@@ -390,7 +390,12 @@ def build_parser() -> argparse.ArgumentParser:
     catalog.add_argument("database", type=Path)
     catalog.add_argument("inputs", type=Path, nargs="+")
     for action in ("verify", "relink"):
-        command = commands.add_parser(action)
+        command = commands.add_parser(
+            action,
+            help="Verify media and artifact checksums."
+            if action == "verify"
+            else "Reconnect a moved video after checksum validation.",
+        )
         command.add_argument("manifest", type=Path)
         if action == "relink":
             command.add_argument("source", type=Path)
@@ -810,7 +815,7 @@ def _description_provider(
         return JsonFileShotDescriber(args.descriptions)
     if args.descriptions is not None:
         raise SemanticVideoError(
-            "--descriptions cannot be combined with --provider openai"
+            "--descriptions cannot be combined with --provider openai or local vision"
         )
     if provider == "local-auto":
         from semanticvideo.providers.local import route_local

@@ -45,3 +45,19 @@ Focused results use `SemanticSupplement`. Merge behavior is deterministic:
 It contains source IDs and exact time ranges and can be rebuilt at any time. The
 portable `.semantic.json` remains the source of truth. Future embedding indexes
 will follow the same derived-cache rule.
+
+
+## Coverage and cache boundaries
+
+Queries without a range check the entire asset. The SDK function
+`semanticvideo.analysis.incremental.missing_ranges` returns exact uncovered intervals.
+Same-name supplements must describe the same field set. Supply a distinct name
+for a different set. Sampled summaries only cover their observation ticks.
+Use a new analysis when upgrading from older reports that claimed full coverage.
+
+`--cache PATH` stores media-derived data including images and transcripts locally.
+Use a private directory. A cache is disposable. Rebuild it after changing an
+external tool or model in place without changing its identifier. The source
+checksum covers all bytes, so a warm run still reads the file. A visual request
+limit counts provider calls, excluding checkpoint hits and separate transcription.
+It is not a currency or token budget.

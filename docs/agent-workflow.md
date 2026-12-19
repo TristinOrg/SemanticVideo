@@ -26,6 +26,11 @@ an earlier task or agent response.
 
 ## 2. Let an agent complete the response
 
+Keep the task folder intact. Copy `response.template.json` to `response.json` in the
+same folder and retain `task_digest`. Regenerate older unbound tasks before import.
+The CLI checks source and evidence bytes, language, shot IDs and sample times.
+Use the same sampling options at preparation and import.
+
 Ask the agent to read `task.json`, inspect every referenced image, listen to audio when
 supported, and write `response.json`. The response can contain:
 
