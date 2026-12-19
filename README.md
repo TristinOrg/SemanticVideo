@@ -15,25 +15,17 @@ a terminal, an MCP client or an offline browser.
 From a successful run, download the desktop artifact while signed in to GitHub.
 Extract both ZIP layers. Keep `runtime` beside **SemanticVideo.exe**. Double-click
 the EXE and drop one or more local videos into the window. The Chinese-language
-desktop app includes Python, OpenCV's FFmpeg backend and MobileNet-SSD weights.
+desktop app includes Python, OpenCV's FFmpeg backend and Qwen3.5-0.8B Q4_K_M with its vision projector.
 It runs offline on a Windows x64 CPU and saves previews, JSON and Studio reports
-under `%LOCALAPPDATA%\SemanticVideo\Results`. Use **模型设置** to switch to OpenAI Chat or Responses, Claude Messages, Gemini, Ollama, Azure or a compatible vision service for timestamped captions. Save named profiles with Windows user encryption, fetch model IDs and test a synthetic image before using your footage. Each batch requires confirmation before sharing sampled JPEGs. The default offline detector covers 20 VOC classes at
-roughly one frame per second. Small or brief subjects can be missed.
+under `%LOCALAPPDATA%\SemanticVideo\Results`. Use **模型设置** to switch to OpenAI Chat or Responses, Claude Messages, Gemini, Ollama, Azure or a compatible vision service for timestamped captions. Save named profiles with Windows user encryption, fetch model IDs and test a synthetic image before using your footage. Each batch requires confirmation before sharing sampled JPEGs. Offline captions use one frame every two seconds through the end of the video.
+Set the interval to 0.5–300 seconds under **模型设置**. External profiles
+default to five seconds and keep a separate request cap.
 
 To build on Windows with Python 3.12 and .NET Framework 4.8, run
 `python tools/desktop.py`. The first build downloads verified assets to
 `build/desktop`. Subsequent builds can reuse that cache offline. Add
 `--video C:\clips\sample.mp4` to exercise the packaged UI with real footage.
-The build writes `dist/SemanticVideo-Desktop-windows-x64.zip` after testing.
-
-### Optional offline Chinese captions
-
-Build with `python tools/desktop.py --captions` for the **Qwen Windows ZIP**.
-It includes Qwen3.5-0.8B Q4_K_M, a vision projector and llama.cpp for CPU inference.
-This adds about 738 MB of weights before compression. New installations default
-to Chinese captions for up to four sampled frames per clip. Existing installations
-keep their selected profile. Choose **离线中文描述** under **模型设置** to switch.
-Fast detection and external services remain available.
+The build writes `dist/SemanticVideo-Qwen-windows-x64.zip` after testing.
 
 ## Download v0.4.0
 
