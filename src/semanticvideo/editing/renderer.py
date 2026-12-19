@@ -19,6 +19,8 @@ def render_edit_plan(
     executable: str = "ffmpeg",
     timeout_seconds: float = 3600,
     overwrite: bool = False,
+    encoder: str = "libx264",
+    proxy: bool = False,
 ) -> Path:
     """Re-encode and concatenate plan clips into a widely compatible MP4."""
 
@@ -41,6 +43,8 @@ def render_edit_plan(
         isinstance(stream, AudioStream) for stream in document.media.streams
     )
     filter_complex = _filter_complex(plan, has_audio=has_audio)
+    if proxy:
+        filter_complex += ";[outv]scale=-2:540[proxy]"
 
     with tempfile.NamedTemporaryFile(
         prefix=f".{output.stem}.",
@@ -61,22 +65,20 @@ def render_edit_plan(
         "-filter_complex",
         filter_complex,
         "-map",
-        "[outv]",
+        "[proxy]" if proxy else "[outv]",
     ]
     if has_audio:
         command.extend(("-map", "[outa]"))
-    command.extend(
-        (
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "20",
-            "-pix_fmt",
-            "yuv420p",
+    if encoder not in {"libx264", "h264_nvenc", "h264_qsv", "h264_amf"}:
+        temporary.unlink(missing_ok=True)
+        raise ValueError("unsupported encoder")
+    command.extend(["-c:v", encoder, "-pix_fmt", "yuv420p"])
+    if encoder == "libx264":
+        command.extend(
+            ["-preset", "fast" if proxy else "medium", "-crf", "26" if proxy else "20"]
         )
-    )
+    else:
+        command.extend(["-b:v", "2M" if proxy else "8M"])
     if has_audio:
         command.extend(("-c:a", "aac", "-b:a", "160k"))
     command.extend(("-movflags", "+faststart", str(temporary)))

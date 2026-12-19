@@ -284,6 +284,12 @@ def build_parser() -> argparse.ArgumentParser:
     render_parser.add_argument(
         "--timeout", type=_positive_float, default=3600.0, metavar="SECONDS"
     )
+    render_parser.add_argument(
+        "--encoder",
+        choices=["libx264", "h264_nvenc", "h264_qsv", "h264_amf"],
+        default="libx264",
+    )
+    render_parser.add_argument("--proxy", action="store_true")
     render_parser.add_argument("--overwrite", action="store_true")
 
     gaps_parser = commands.add_parser(
@@ -483,6 +489,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 executable=args.ffmpeg,
                 timeout_seconds=args.timeout,
                 overwrite=args.overwrite,
+                encoder=args.encoder,
+                proxy=args.proxy,
             )
             sys.stdout.write(f"Rendered {plan.id} to {rendered_output}\n")
             return 0
