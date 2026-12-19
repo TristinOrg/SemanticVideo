@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from semanticvideo.schema import AnnotationStatus, ProvenanceSource, TimeRange
 from semanticvideo.schema._base import SemanticModel
@@ -39,6 +39,9 @@ class ShotDescription(SemanticModel):
     editorial_role: str | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
     moments: tuple[MomentDescription, ...] = ()
+
+    # Diagnostics are local only. Keep them out of provider-facing JSON schemas.
+    _invalid_fields: frozenset[str] = PrivateAttr(default_factory=frozenset)
 
     @property
     def resolved_summary(self) -> str:

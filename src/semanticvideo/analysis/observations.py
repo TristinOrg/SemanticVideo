@@ -1,5 +1,6 @@
 """Evidence-linked concept mentions and coverage for interval analysis."""
 
+from semanticvideo.analysis.types import ShotDescription
 from semanticvideo.schema import (
     Annotation,
     AnnotationStatus,
@@ -20,7 +21,9 @@ from semanticvideo.schema import (
 
 
 def enrich(
-    annotations: list[Annotation], segments: list[Segment]
+    annotations: list[Annotation],
+    segments: list[Segment],
+    descriptions: list[ShotDescription] | None = None,
 ) -> tuple[
     tuple[Entity, ...], tuple[SemanticMoment, ...], tuple[CapabilityReport, ...]
 ]:
@@ -38,6 +41,8 @@ def enrich(
         "editorial_role",
     )
     covered: dict[str, list[TimeRange]] = {k: [] for k in fields}
+    attempted = dict.fromkeys(fields, 0)
+    errors = dict.fromkeys(fields, 0)
     candidates: list[tuple[float, int, SemanticMoment]] = []
     for index, segment in enumerate(segments):
         scene = by_id[segment.annotation_ids[0]]
@@ -46,7 +51,12 @@ def enrich(
             editorial, EditorialAnnotation
         )
         v = scene.value
+        desc = descriptions[index] if descriptions else None
         for field in fields:
+            if desc and field in desc._invalid_fields:
+                errors[field] += 1
+            if getattr(v, field) or (desc and field in desc.model_fields_set):
+                attempted[field] += 1
             if getattr(v, field):
                 covered[field].append(
                     TimeRange(
@@ -128,10 +138,16 @@ def enrich(
     reports = [
         CapabilityReport(
             name="scene." + k,
-            status=CapabilityStatus.PARTIAL if spans else CapabilityStatus.OMITTED,
-            analyzed_fields=(k,) if spans else (),
+            status=CapabilityStatus.PARTIAL
+            if attempted[k]
+            else (CapabilityStatus.FAILED if errors[k] else CapabilityStatus.OMITTED),
+            analyzed_fields=(k,) if attempted[k] else (),
             covered_ranges=tuple(spans),
-            message=f"{len(spans)}/{len(segments)} observed. Empty is unknown.",
+            message=(
+                f"{len(spans)}/{len(segments)} observed. "
+                f"{attempted[k] - len(spans)} empty. {errors[k]} malformed. "
+                "Empty is unknown."
+            ),
         )
         for k, spans in covered.items()
     ]

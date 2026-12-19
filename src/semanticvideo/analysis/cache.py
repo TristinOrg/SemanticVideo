@@ -68,6 +68,7 @@ class ShotCache:
             if getattr(provider, "frame_only", False)
             else (shot, span.model_dump()),
             getattr(provider, "cache_namespace", None),
+            "presence-v1",
             provider.name,
             provider.version,
             provider.provider,
@@ -82,8 +83,11 @@ class ShotCache:
             row = db.execute("SELECT payload FROM shots WHERE key=?", (key,)).fetchone()
         if row:
             try:
-                return ShotDescription.model_validate_json(row[0])
-            except ValueError:
+                payload = json.loads(row[0])
+                result = ShotDescription.model_validate(payload["value"])
+                result._invalid_fields = frozenset(payload["invalid"])
+                return result
+            except (ValueError, KeyError, TypeError):
                 return None
         return None
 
@@ -91,5 +95,13 @@ class ShotCache:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
                 "INSERT OR REPLACE INTO shots VALUES (?,?)",
-                (key, result.model_dump_json()),
+                (
+                    key,
+                    json.dumps(
+                        {
+                            "value": result.model_dump(mode="json", exclude_unset=True),
+                            "invalid": sorted(result._invalid_fields),
+                        }
+                    ),
+                ),
             )

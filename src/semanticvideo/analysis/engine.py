@@ -71,12 +71,19 @@ class Engine:
                 self.next_call = monotonic() + self.interval
         result = self.provider.describe(shot, frames, language=self.language)
         if cached:
+            fresh = result
             result = cached.model_copy(
                 update={
                     field: getattr(result, field)
                     for field in self.refresh_missing
-                    if not getattr(cached, field) and getattr(result, field)
+                    if not getattr(cached, field) and field in fresh.model_fields_set
                 }
+            )
+            retried = set(self.refresh_missing) & (
+                fresh.model_fields_set | fresh._invalid_fields
+            )
+            result._invalid_fields = (cached._invalid_fields - retried) | (
+                fresh._invalid_fields & retried
             )
         if self.cache:
             self.cache.write(key, result)
