@@ -69,6 +69,15 @@ def test_prepare_agent_task_writes_portable_bundle(
     template = json.loads((output / "response.template.json").read_text())
     assert template["shots"]["shot.0001"]["summary"].startswith("TODO")
 
+    template["shots"]["shot.0001"]["summary"] = "Train"
+    response = output / "response.json"
+    response.write_text(json.dumps(template))
+    provider = AgentResponseProvider(response)
+    layout = {s.id: (s.time_range, s.timestamps) for s in bundle.shots}
+    assert len(provider.checked_frames(video, layout, "zh-CN")["shot.0001"]) == 3
+    video.write_bytes(b"other")
+    with pytest.raises(AgentTaskError):
+        provider.checked_frames(video, layout, "zh-CN")
     with pytest.raises(AgentTaskError, match="not empty"):
         agent_task.prepare_agent_task(video, output)
 

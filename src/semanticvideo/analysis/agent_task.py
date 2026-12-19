@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Literal
@@ -19,18 +20,22 @@ from semanticvideo.analysis.transcription import TranscriptResult, extract_audio
 from semanticvideo.analysis.types import ShotDescription
 from semanticvideo.errors import AgentTaskError
 from semanticvideo.media import inspect_media
-from semanticvideo.schema import AudioStream, LocationInfo, TimeRange
+from semanticvideo.schema import AudioStream, LocationInfo, RationalTime, TimeRange
 from semanticvideo.schema._base import SemanticModel
+from semanticvideo.storage import fingerprint
 
 
 class AgentShotTask(SemanticModel):
     id: str = Field(pattern=r"^shot\.\d{4}$")
     time_range: TimeRange
+    timestamps: tuple[RationalTime, ...] = ()
     frame_uris: tuple[str, ...]
 
 
 class AgentTaskBundle(SemanticModel):
     task_version: Literal["0.1.0"] = "0.1.0"
+    source_digest: str = ""
+    evidence: dict[str, str] = Field(default_factory=dict)
     source_uri: str
     language: str
     instructions: tuple[str, ...]
@@ -41,6 +46,7 @@ class AgentTaskBundle(SemanticModel):
 
 
 class AgentResponse(SemanticModel):
+    task_digest: str | None = None
     response_version: Literal["0.1.0"] = "0.1.0"
     shots: dict[str, ShotDescription]
     transcript: TranscriptResult | None = None
@@ -112,6 +118,7 @@ def prepare_agent_task(
             AgentShotTask(
                 id=shot_id,
                 time_range=time_range,
+                timestamps=timestamps,
                 frame_uris=tuple(frame_uris),
             )
         )
@@ -137,6 +144,12 @@ def prepare_agent_task(
         audio_uri = audio.name
 
     bundle = AgentTaskBundle(
+        source_digest=fingerprint(path),
+        evidence={
+            p.relative_to(output_directory).as_posix(): fingerprint(p)
+            for p in output_directory.rglob("*")
+            if p.is_file()
+        },
         source_uri=str(path),
         language=language,
         instructions=(
@@ -162,9 +175,19 @@ def prepare_agent_task(
         f"{json.dumps(AgentResponse.model_json_schema(), indent=2)}\n",
         encoding="utf-8",
     )
-    template = {"response_version": "0.1.0", "shots": template_shots}
+    template = {
+        "task_digest": task_digest(bundle),
+        "response_version": "0.1.0",
+        "shots": template_shots,
+    }
     (output_directory / "response.template.json").write_text(
         f"{json.dumps(template, ensure_ascii=False, indent=2)}\n",
         encoding="utf-8",
     )
     return bundle
+
+
+def task_digest(bundle: AgentTaskBundle) -> str:
+    return hashlib.sha256(
+        json.dumps(bundle.model_dump(mode="json"), sort_keys=True).encode()
+    ).hexdigest()

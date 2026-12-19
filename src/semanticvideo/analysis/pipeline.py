@@ -146,6 +146,28 @@ def analyze_video(
         minimum_duration=minimum_shot_duration,
     )
 
+    layout = {
+        f"shot.{i:04d}": (
+            time_range,
+            (
+                adaptive_representative_times(
+                    time_range,
+                    minimum_count=frames_per_shot,
+                    maximum_interval_seconds=maximum_frame_interval_seconds,
+                )
+                if adaptive_frames
+                else representative_times(time_range, count=frames_per_shot)
+            ),
+        )
+        for i, time_range in enumerate(ranges, 1)
+    }
+    from semanticvideo.providers.agent import AgentResponseProvider
+
+    prepared = (
+        describer.checked_frames(media_path, layout, language)
+        if isinstance(describer, AgentResponseProvider)
+        else {}
+    )
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []
     transcript_result = transcript
@@ -155,25 +177,26 @@ def analyze_video(
         frame_directory.mkdir(parents=True, exist_ok=True)
         for index, time_range in enumerate(ranges, start=1):
             shot_id = f"shot.{index:04d}"
-            timestamps = (
-                adaptive_representative_times(
-                    time_range,
-                    minimum_count=frames_per_shot,
-                    maximum_interval_seconds=maximum_frame_interval_seconds,
-                )
-                if adaptive_frames
-                else representative_times(time_range, count=frames_per_shot)
-            )
+            timestamps = layout[shot_id][1]
             frames: list[Path] = []
             for frame_index, timestamp in enumerate(timestamps, start=1):
                 frame = frame_directory / f"{shot_id}.{frame_index:02d}.jpg"
-                extract_frame(
-                    media_path,
-                    timestamp,
-                    frame,
-                    executable=ffmpeg_executable,
-                    timeout_seconds=timeout_seconds,
-                )
+                if prepared:
+                    from shutil import copyfile
+
+                    original = prepared[shot_id][frame_index - 1]
+                    if evidence_directory is None:
+                        frame = original
+                    elif original.resolve() != frame.resolve():
+                        copyfile(original, frame)
+                else:
+                    extract_frame(
+                        media_path,
+                        timestamp,
+                        frame,
+                        executable=ffmpeg_executable,
+                        timeout_seconds=timeout_seconds,
+                    )
                 frames.append(frame)
                 if evidence_directory is not None:
                     artifacts.append(
