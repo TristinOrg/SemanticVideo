@@ -101,7 +101,7 @@ def movement(
 def active_frame(
     span: TimeRange, samples: list[tuple[int, int, float]]
 ) -> RationalTime:
-    """Keep the configured cadence for short windows. Seek sustained activity in long ones."""
+    """Prefer sustained activity in long windows."""
     import math
 
     if span.duration_fraction <= 3:
