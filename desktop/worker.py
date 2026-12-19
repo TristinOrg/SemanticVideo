@@ -1,4 +1,4 @@
-"""Local Windows desktop worker. One process per video, JSON lines on stdout."""
+"""Windows desktop worker with reusable local inference and JSON lines IPC."""
 
 import json
 import os
@@ -32,7 +32,7 @@ def preview(cv, image, path):
     path.write_bytes(cv.imencode(".jpg", frame)[1].tobytes())
 
 
-def analyze(source, folder, config=None):
+def analyze(source, folder, config, session):
     from vision import describe, endpoint, exact, scenes
 
     started = datetime.now(UTC)
@@ -41,9 +41,8 @@ def analyze(source, folder, config=None):
     bundled = config["provider"] == "bundled"
     spacing = interval(config)
     if bundled:
-        from caption import MODEL, bind_lifetime, caption
+        from caption import MODEL
 
-        bind_lifetime()
         config = {"provider": "bundled", "model": MODEL, "interval": spacing}
     else:
         endpoint(config)
@@ -93,12 +92,16 @@ def analyze(source, folder, config=None):
             progress = min(98, int(frames * 100 / total)) if total > 0 else -1
             send(progress=progress, frames=len(cards))
             text = (
-                caption(cv, image, folder)
+                session.caption(cv, image)
                 if bundled
                 else describe(config, (folder / name).read_bytes())
             )
             cards.append(dict(image=name, time=seconds, labels=text))
-            send(progress=progress, frames=len(cards))
+            send(
+                progress=progress,
+                frames=len(cards),
+                backend=session.backend if bundled else "",
+            )
         if not cards:
             raise ValueError("no samples")
         duration = max(frames / fps, last + (frames - sampled_index) / fps)
@@ -125,6 +128,8 @@ def analyze(source, folder, config=None):
             ),
         ),
     )
+    if bundled:
+        config["backend"] = session.backend
     result = scenes(doc, cards, config | {"interval": spacing}, started)
     (folder / "video.semantic.json").write_text(
         result.model_dump_json(), encoding="utf8"
@@ -132,6 +137,8 @@ def analyze(source, folder, config=None):
     export_studio(result, folder / "Studio.html")
     send(
         progress=100,
+        backend=session.backend if bundled else "",
+        loads=session.loads if bundled else 0,
         frames=len(cards),
         duration=duration,
         size=f"{w} x {h}",
@@ -140,14 +147,43 @@ def analyze(source, folder, config=None):
     )
 
 
-if __name__ == "__main__":
+def main():
+    from caption import Session, bind_lifetime
     from vision import ProviderError
 
+    session = Session(cpu_only="--cpu" in sys.argv)
+    if "--session" in sys.argv:
+        bind_lifetime()
+        for line in sys.stdin.buffer:
+            try:
+                job = json.loads(line)
+                analyze(
+                    Path(job["source"]).resolve(strict=True),
+                    Path(job["folder"]),
+                    {"provider": "bundled", "interval": job["interval"]},
+                    session,
+                )
+            except ProviderError as exc:
+                send(error=str(exc))
+            except Exception:
+                send(error="请检查视频是否可播放和磁盘空间是否充足")
+        session.close()
+        return
     settings = (
         json.loads(sys.stdin.buffer.readline()) if "--settings" in sys.argv else None
     )
     try:
-        analyze(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]), settings)
+        if not settings or settings["provider"] in ("offline", "bundled"):
+            bind_lifetime()
+        analyze(
+            Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]), settings, session
+        )
     except ProviderError as exc:
         send(error=str(exc))
         sys.exit(1)
+    finally:
+        session.close()
+
+
+if __name__ == "__main__":
+    main()

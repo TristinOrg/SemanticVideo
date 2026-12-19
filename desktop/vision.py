@@ -309,6 +309,7 @@ def scenes(doc, cards, config, started):
             "model": config["model"],
             "samples": len(cards),
             "interval_seconds": config["interval"],
+            **({"backend": config["backend"]} if name == "bundled" else {}),
         },
     )
     return SemanticVideoDocument.model_validate(

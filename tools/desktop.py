@@ -146,6 +146,11 @@ CAPTION_ASSETS = {
         "llama-b10831-bin-win-cpu-x64.zip",
         "f44cd1d1206c1ad247f67e63651f7aac2b6137985fd2fcf0e94923adbc94b9b7",
     ),
+    "llama-vulkan.zip": (
+        "https://github.com/ggml-org/llama.cpp/releases/download/b10831/"
+        "llama-b10831-bin-win-vulkan-x64.zip",
+        "94d839dfc563bac140b5a6087073750f8a9079919da97597ab4b89fa7c3e927e",
+    ),
     "llama-LICENSE.txt": (
         "https://raw.githubusercontent.com/ggml-org/llama.cpp/b10831/LICENSE",
         "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
@@ -160,20 +165,23 @@ CAPTION_ASSETS = {
 def bundle_captions(cache, runtime, notices):
     local = runtime / "caption"
     local.mkdir()
-    # Use the VC runtimes already shipped by the verified NumPy and CPython
-    # wheels. Native launchers resolve standard DLL names beside the executable.
     (msvcp,) = (runtime / "numpy.libs").glob("msvcp140-*.dll")
-    shutil.copyfile(msvcp, local / "msvcp140.dll")
-    for dll in ("vcruntime140.dll", "vcruntime140_1.dll"):
-        shutil.copyfile(runtime / dll, local / dll)
     for name, (url, sha) in CAPTION_ASSETS.items():
         path = fetch(cache, name, url, sha)
         notices.append(f"{name}  {sha}  {url}")
-        if name == "llama-cpu.zip":
+        if name.endswith(".zip"):
+            # Isolate the CPU backend so a broken Vulkan driver cannot break fallback.
+            backend = local / name.removeprefix("llama-").removesuffix(".zip")
+            backend.mkdir()
+            shutil.copyfile(msvcp, backend / "msvcp140.dll")
+            for dll in ("vcruntime140.dll", "vcruntime140_1.dll"):
+                shutil.copyfile(runtime / dll, backend / dll)
             with zipfile.ZipFile(path) as archive:
                 for item in archive.namelist():
                     if item.startswith("ggml-cpu-") or item in {
-                        "llama-mtmd-cli.exe",
+                        "llama-server.exe",
+                        "llama-server-impl.dll",
+                        "ggml-vulkan.dll",
                         "libomp.dll",
                         "LICENSE-LLVM-OpenMP",
                         "ggml-base.dll",
@@ -182,7 +190,7 @@ def bundle_captions(cache, runtime, notices):
                         "mtmd.dll",
                         "llama-common.dll",
                     }:
-                        archive.extract(item, local)
+                        archive.extract(item, backend)
         else:
             shutil.copyfile(path, local / name)
 
