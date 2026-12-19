@@ -284,7 +284,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Keep interest ranking instead of restoring source order.",
     )
-    plan_parser.add_argument("--bpm", type=_positive_float)
+    pacing = plan_parser.add_mutually_exclusive_group()
+    pacing.add_argument("--bpm", type=_positive_float)
+    pacing.add_argument(
+        "--music", type=Path, help="Estimate steady tempo from a local music file."
+    )
     plan_parser.add_argument("--protect-speech", action="store_true")
     plan_parser.add_argument("--name", default="Automatic rough cut")
 
@@ -542,13 +546,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "plan":
             document = _read_document(args.manifest)
+            from semanticvideo.analysis.rhythm import estimate_bpm
+
             plan = create_edit_plan(
                 document,
                 target_duration_seconds=args.target_duration,
                 minimum_clip_seconds=args.minimum_clip_duration,
                 maximum_clip_seconds=args.maximum_clip_duration,
                 preserve_source_order=not args.ranked_order,
-                bpm=args.bpm,
+                bpm=estimate_bpm(args.music) if args.music else args.bpm,
                 protect_speech=args.protect_speech,
                 name=args.name,
             )

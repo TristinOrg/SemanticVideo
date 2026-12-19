@@ -193,3 +193,13 @@ def test_pace() -> None:
         protect_speech=True,
     )
     assert [c.source_range.duration.seconds for c in plan.clips] == [2, 3.5]
+
+
+def test_detect_pulse() -> None:
+    from semanticvideo.analysis.rhythm import tempo
+
+    assert tempo([float(i % 50 == 0) for i in range(800)]) == 120
+    with pytest.raises(ValueError):
+        tempo([0.0] * 800)
+    with pytest.raises(ValueError):
+        tempo([1.0])
