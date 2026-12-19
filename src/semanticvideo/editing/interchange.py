@@ -3,11 +3,16 @@
 from datetime import UTC, datetime
 from fractions import Fraction
 from importlib import import_module
+from math import ceil, floor
 from pathlib import Path
 from typing import Any
 
 from semanticvideo.analysis.incremental import exact
-from semanticvideo.editing.planner import add_edit_plan
+from semanticvideo.editing.planner import (
+    add_edit_plan,
+    next_plan_id,
+    validate_selection,
+)
 from semanticvideo.schema import (
     EditClip,
     EditPlan,
@@ -26,6 +31,7 @@ def _otio() -> Any:
 
 
 def export_otio(doc: SemanticVideoDocument, plan: EditPlan, output: Path) -> None:
+    validate_selection(doc, plan.clips, output)
     ot = _otio()
     timeline = ot.schema.Timeline(name=plan.name)
     track = ot.schema.Track(name="V1", kind=ot.schema.TrackKind.Video)
@@ -57,7 +63,16 @@ def import_otio(doc: SemanticVideoDocument, path: Path) -> SemanticVideoDocument
     timeline = ot.adapters.read_from_string(
         path.read_text(encoding="utf-8"), adapter_name="otio_json"
     )
-    if len(timeline.tracks) != 1:
+    if (
+        not isinstance(timeline, ot.schema.Timeline)
+        or len(timeline.tracks) != 1
+        or not isinstance(timeline.tracks[0], ot.schema.Track)
+        or timeline.tracks[0].kind != ot.schema.TrackKind.Video
+        or any(
+            not stack.enabled or stack.effects or stack.source_range
+            for stack in (timeline.tracks, timeline.tracks[0])
+        )
+    ):
         raise ValueError("expected one cuts-only track")
     clips = []
 
@@ -67,6 +82,7 @@ def import_otio(doc: SemanticVideoDocument, path: Path) -> SemanticVideoDocument
     for index, item in enumerate(timeline.tracks[0]):
         if (
             not isinstance(item, ot.schema.Clip)
+            or not item.enabled
             or item.effects
             or not item.source_range
         ):
@@ -91,10 +107,11 @@ def import_otio(doc: SemanticVideoDocument, path: Path) -> SemanticVideoDocument
                 ),
             )
         )
+    validate_selection(doc, clips)
     return add_edit_plan(
         doc,
         EditPlan(
-            id=f"edit.plan.{len(doc.edit_plans) + 1:04d}",
+            id=next_plan_id(doc),
             name=timeline.name or "Imported",
             strategy="otio",
             generated_at=datetime.now(UTC),
@@ -109,8 +126,9 @@ def export_fcpxml(doc: SemanticVideoDocument, plan: EditPlan, output: Path) -> N
 
     from semanticvideo.schema import AudioStream, VideoStream
 
-    video = next(s for s in doc.media.streams if isinstance(s, VideoStream))
-    if not video.frame_rate or video.variable_frame_rate:
+    validate_selection(doc, plan.clips, output)
+    video = next((s for s in doc.media.streams if isinstance(s, VideoStream)), None)
+    if not video or not video.frame_rate or video.variable_frame_rate:
         raise ValueError("FCPXML requires a known constant frame rate")
     rate = video.frame_rate.fraction
 
@@ -134,7 +152,7 @@ def export_fcpxml(doc: SemanticVideoDocument, plan: EditPlan, output: Path) -> N
         format="r1",
         name=Path(doc.media.uri).name,
         start="0s",
-        duration=stamp(round(doc.media.duration.fraction * rate)),
+        duration=stamp(floor(doc.media.duration.fraction * rate)),
         hasVideo="1",
         hasAudio=str(int(any(isinstance(s, AudioStream) for s in doc.media.streams))),
     )
@@ -152,8 +170,9 @@ def export_fcpxml(doc: SemanticVideoDocument, plan: EditPlan, output: Path) -> N
     spine = ET.SubElement(sequence, "spine")
     offset = 0
     for clip in plan.clips:
-        start = round(clip.source_range.start_fraction * rate)
-        duration = round(clip.source_range.end_fraction * rate) - start
+        # Round inward. A rounded-out boundary can include a rejected frame.
+        start = ceil(clip.source_range.start_fraction * rate)
+        duration = floor(clip.source_range.end_fraction * rate) - start
         if duration <= 0:
             raise ValueError("clip below frame resolution")
         ET.SubElement(

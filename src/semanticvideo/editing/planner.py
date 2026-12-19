@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from fractions import Fraction
 from math import isfinite
+from pathlib import Path
 
 from semanticvideo.errors import EditPlanningError
 from semanticvideo.schema import (
@@ -127,7 +129,7 @@ def create_edit_plan(
         else None
     )
     return EditPlan(
-        id=f"edit.plan.{len(document.edit_plans) + 1:04d}",
+        id=next_plan_id(document),
         name=name,
         generated_at=datetime.now(UTC),
         strategy="rank-usable-deduplicate",
@@ -173,6 +175,35 @@ def _reviewed_shots(
         )
         for segment in document.segments
     }
+
+
+def next_plan_id(doc: SemanticVideoDocument) -> str:
+    """Skip IDs already taken by imported, deleted or reordered plans."""
+    ids = {item.id for item in doc.edit_plans}
+    counter = len(ids) + 1
+    while f"edit.plan.{counter:04d}" in ids:
+        counter += 1
+    return f"edit.plan.{counter:04d}"
+
+
+def validate_selection(
+    doc: SemanticVideoDocument, clips: Iterable[EditClip], output: Path | None = None
+) -> None:
+    """Guard detached plans and plans made before a later review decision."""
+    if output is not None and output.resolve() == Path(doc.media.uri).resolve():
+        raise ValueError("timeline cannot overwrite source media")
+    linked = _reviewed_shots(doc)
+    segments = {s.id: s for s in doc.segments}
+    for clip in clips:
+        key = clip.source_segment_id
+        segment = segments.get(key)
+        if not segment or not (
+            segment.time_range.start_fraction <= clip.source_range.start_fraction
+            and clip.source_range.end_fraction <= segment.time_range.end_fraction
+        ):
+            raise ValueError(f"clip {clip.id} outside source segment {key}")
+        if any(a.status == "rejected" for a in linked[key]):
+            raise ValueError(f"shot {key} was rejected, regenerate the edit plan")
 
 
 def _candidates(document: SemanticVideoDocument) -> list[_Candidate]:

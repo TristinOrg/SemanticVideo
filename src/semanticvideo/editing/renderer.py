@@ -7,6 +7,7 @@ import tempfile
 from contextlib import suppress
 from pathlib import Path
 
+from semanticvideo.editing.planner import validate_selection
 from semanticvideo.errors import RenderError
 from semanticvideo.schema import AudioStream, EditPlan, SemanticVideoDocument
 
@@ -24,6 +25,10 @@ def render_edit_plan(
 ) -> Path:
     """Re-encode and concatenate plan clips into a widely compatible MP4."""
 
+    try:
+        validate_selection(document, plan.clips)
+    except ValueError as exc:
+        raise RenderError(str(exc)) from exc
     source = Path(document.media.uri)
     if not source.is_file():
         raise RenderError(f"source media does not exist: {source}")

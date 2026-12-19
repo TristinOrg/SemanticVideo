@@ -2,15 +2,17 @@
 
 from collections.abc import Iterable
 from fractions import Fraction
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from semanticvideo.editing import add_edit_plan, create_edit_plan
-from semanticvideo.editing.story import plan_story
-from semanticvideo.errors import EditPlanningError
+from semanticvideo.editing import add_edit_plan, create_edit_plan, render_edit_plan
+from semanticvideo.editing.interchange import export_fcpxml, export_otio, import_otio
+from semanticvideo.editing.story import Beat, StoryPlan, plan_story, render_story
+from semanticvideo.errors import EditPlanningError, RenderError
 from semanticvideo.lifecycle import review
-from semanticvideo.schema import SemanticVideoDocument
+from semanticvideo.schema import SemanticVideoDocument, TimeRange
 
 
 def _span(start: int, duration: int) -> dict[str, dict[str, int]]:
@@ -187,3 +189,103 @@ def test_crossing_speech_keeps_evidence_and_avoids_partial_words(
         create_edit_plan(doc, bpm=5)
     with pytest.raises(ValueError, match="bpm"):
         create_edit_plan(doc, bpm=float("nan"))
+
+
+@pytest.mark.parametrize("forged", [False, True])
+def test_stale_and_out_of_bounds_plans_cannot_leave_the_manifest(
+    valid_document_data: dict[str, Any], tmp_path: Path, forged: bool
+) -> None:
+    doc = _fixture(valid_document_data, [0.7])
+    cut = create_edit_plan(doc)
+    if forged:
+        clip = cut.clips[0].model_copy(
+            update={"source_range": TimeRange.model_validate(_span(4900, 2000))}
+        )
+        cut = cut.model_copy(update={"clips": (clip,)})
+        expected = "outside"
+    else:
+        doc = review(add_edit_plan(doc, cut), "scene.0", False, "withdraw shot")
+        expected = "rejected"
+    out = tmp_path / "preview.mp4"
+    with pytest.raises(RenderError, match=expected):
+        render_edit_plan(doc, cut, out)
+    for exporter in (export_fcpxml, export_otio):
+        with pytest.raises(ValueError, match=expected):
+            exporter(doc, cut, out)
+    beat = Beat(query="*", document_id=doc.document_id, clip=cut.clips[0])
+    with pytest.raises(ValueError, match=expected):
+        render_story(StoryPlan(beats=(beat,)), [doc], out)
+    assert not out.exists()
+
+
+def test_fcpxml_uses_only_complete_frames_inside_approved_ranges(
+    valid_document_data: dict[str, Any], tmp_path: Path
+) -> None:
+    import xml.etree.ElementTree as ET
+
+    data = _fixture(valid_document_data, [0.4]).model_dump(mode="json")
+    data["media"]["streams"][0]["frame_rate"] = {
+        "numerator": 30000,
+        "denominator": 1001,
+    }
+    data["annotations"][1]["value"]["recommended_range"] = _span(10, 1970)
+    doc = SemanticVideoDocument.model_validate(data)
+    output = tmp_path / "cut.fcpxml"
+    plan = create_edit_plan(doc)
+    export_fcpxml(doc, plan, output)
+    clip = next(ET.parse(output).iter("asset-clip"))
+    start, length = [
+        Fraction(clip.attrib[k].removesuffix("s")) for k in ("start", "duration")
+    ]
+    assert start == Fraction(1001, 30000)
+    assert length == 58 * Fraction(1001, 30000)
+    assert start + length <= plan.clips[0].source_range.end_fraction
+    tiny = create_edit_plan(doc, maximum_clip_seconds=0.01, minimum_clip_seconds=0.01)
+    with pytest.raises(ValueError, match="resolution"):
+        export_fcpxml(doc, tiny, output)
+
+
+def test_otio_roundtrip_retains_exact_ranges_and_rejects_stale_import(
+    valid_document_data: dict[str, Any], tmp_path: Path
+) -> None:
+    ot = pytest.importorskip("opentimelineio")
+    doc = _fixture(valid_document_data, [0.8])
+    plan = create_edit_plan(doc, target_duration_seconds=1.001)
+    file = tmp_path / "cut.otio"
+    export_otio(doc, plan, file)
+    restored = import_otio(doc, file)
+    assert restored.edit_plans[-1].clips[0].source_range == plan.clips[0].source_range
+    with pytest.raises(ValueError, match="rejected"):
+        import_otio(review(doc, "editor.0", False, "withhold"), file)
+    timeline = ot.adapters.read_from_string(
+        file.read_text(encoding="utf-8"), adapter_name="otio_json"
+    )
+    timeline.tracks[0].enabled = False
+    file.write_text(
+        ot.adapters.write_to_string(timeline, adapter_name="otio_json"),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="cuts-only"):
+        import_otio(doc, file)
+
+
+def test_export_cannot_overwrite_the_source(
+    valid_document_data: dict[str, Any], tmp_path: Path
+) -> None:
+    path = tmp_path / "source.mp4"
+    path.write_bytes(b"original")
+    valid_document_data["media"]["uri"] = str(path)
+    doc = _fixture(valid_document_data, [0.8])
+    for exporter in (export_fcpxml, export_otio):
+        with pytest.raises(ValueError, match="overwrite"):
+            exporter(doc, create_edit_plan(doc), path)
+    assert path.read_bytes() == b"original"
+
+
+def test_replanning_skips_an_existing_nonsequential_id(
+    valid_document_data: dict[str, Any],
+) -> None:
+    doc = _fixture(valid_document_data, [0.6])
+    first = create_edit_plan(doc).model_copy(update={"id": "edit.plan.0002"})
+    updated = add_edit_plan(doc, first)
+    assert create_edit_plan(updated).id == "edit.plan.0003"

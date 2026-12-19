@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from semanticvideo.editing.planner import create_edit_plan
+from semanticvideo.editing.planner import create_edit_plan, validate_selection
 from semanticvideo.errors import EditPlanningError
 from semanticvideo.retrieval import index_document, search
 from semanticvideo.schema import EditClip, SemanticVideoDocument
@@ -116,6 +116,18 @@ def render_story(
     if output.exists() or not plan.beats:
         raise ValueError("expected a new output and nonempty story")
     catalog = {d.document_id: d for d in documents}
+    if len(catalog) != len(documents):
+        raise ValueError("duplicate story document ID")
+    chosen: dict[str, list[EditClip]] = {}
+    for beat in plan.beats:
+        if beat.document_id not in catalog:
+            raise ValueError(f"missing source document {beat.document_id}")
+        chosen.setdefault(beat.document_id, []).append(beat.clip)
+    for key, clips in chosen.items():
+        doc = catalog[key]
+        validate_selection(doc, clips, output)
+        if doc.media.checksum:
+            relink(doc, Path(doc.media.uri))
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as work:
         folder = Path(work)
@@ -123,11 +135,7 @@ def render_story(
         for i, beat in enumerate(plan.beats):
             doc = catalog[beat.document_id]
             path = Path(doc.media.uri)
-            if doc.media.checksum:
-                relink(doc, path)
             span = beat.clip.source_range
-            if span.end_fraction > doc.media.duration.fraction:
-                raise ValueError("beat exceeds source")
             name = f"{i}.mp4"
             names.append("file " + name)
             cmd = [
