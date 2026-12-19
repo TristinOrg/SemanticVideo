@@ -71,7 +71,7 @@ class DesktopDescriber:
         try:
             return parse_scene(text)
         except ValueError as e:
-            raise ProviderError("模型返回了不完整的 JSON，请检查模型或输出限制") from e
+            raise ProviderError("模型返回了不完整的 JSON。请检查模型或输出限制") from e
 
 
 def analyze(source, folder, config, session):
@@ -139,7 +139,8 @@ def analyze(source, folder, config, session):
         duration=result.media.duration.seconds,
         size=f"{stream.width} x {stream.height}",
         cards=cards,
-        summary=f"{config['model']} · {len(cards)} 个片段 · 缓存命中 {run.parameters['cache_hits']}",
+        summary=f"{config['model']} · {len(cards)} 个片段"
+        f" · 缓存命中 {run.parameters['cache_hits']}",
     )
 
 
