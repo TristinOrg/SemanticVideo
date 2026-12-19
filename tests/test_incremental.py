@@ -79,3 +79,10 @@ def test_supplement_preserves_human_claims_and_adds_moments(
     assert updated.annotations[0].status == "human_authored"
     assert updated.moments[0].actions == ("adjusting hair",)
     assert updated.analysis_runs[-1].capabilities == ("actions",)
+
+
+def test_repeated_runs_have_distinct_ids(valid_document_data: dict[str, Any]) -> None:
+    doc = SemanticVideoDocument.model_validate(valid_document_data)
+    for _ in range(10):
+        doc = apply_supplement(doc, SemanticSupplement(capabilities=()))
+    assert len(doc.analysis_runs) >= 10

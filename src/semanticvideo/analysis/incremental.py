@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from pydantic import Field
 
@@ -88,7 +89,7 @@ def apply_supplement(
         item.id for item in supplement.annotations if annotations.get(item.id) == item
     )
     run = AnalysisRun(
-        id=f"run.supplement.{now.strftime('%Y%m%dT%H%M%S%fZ')}",
+        id=f"run.supplement.{uuid4().hex}",
         analyzer=supplement.analyzer,
         analyzer_version=supplement.analyzer_version,
         started_at=now,
