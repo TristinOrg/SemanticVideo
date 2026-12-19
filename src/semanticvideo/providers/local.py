@@ -27,6 +27,7 @@ class Offline:
 
 class Ollama(Offline):
     name = "ollama-vision"
+    version = "2"
     source = ProvenanceSource.LOCAL_MODEL
     provider = "ollama"
 
@@ -42,17 +43,50 @@ class Ollama(Offline):
 
         from semanticvideo.providers.openai import _prompt
 
+        # A frame-only prompt has no source times. Do not ask a model to
+        # invent absolute ranges, even when it supports JSON-schema output.
+        schema = ShotDescription.model_json_schema()
+        schema["properties"].pop("moments")
+        schema.pop("$defs", None)
+        schema["required"] = ["summary"]
+        schema["properties"]["summary"] = {"type": "string", "minLength": 1}
+        single = (self.model or "").split(":")[0] == "moondream"
+        if not frames:
+            raise ValueError("expected at least one frame")
+        if single:
+            schema["properties"] = {"summary": schema["properties"]["summary"]}
+        if single and len(frames) > 1:
+            from io import BytesIO
+
+            from PIL import Image
+
+            columns = min(3, len(frames))
+            sheet = Image.new(
+                "RGB", (columns * 384, 256 * ((len(frames) + columns - 1) // columns))
+            )
+            for i, path in enumerate(frames):
+                with Image.open(path) as frame:
+                    frame.thumbnail((384, 256))
+                    sheet.paste(frame, ((i % columns) * 384, (i // columns) * 256))
+            buffer = BytesIO()
+            sheet.save(buffer, format="JPEG", quality=90)
+            images = [base64.b64encode(buffer.getvalue()).decode()]
+        else:
+            images = [base64.b64encode(p.read_bytes()).decode() for p in frames]
         payload = {
             "model": self.model,
-            "format": ShotDescription.model_json_schema(),
+            "format": schema,
+            "options": {"temperature": 0, "num_predict": 512},
             "stream": False,
             "messages": [
                 {
                     "role": "user",
-                    "content": _prompt(shot_id, language),
-                    "images": [
-                        base64.b64encode(p.read_bytes()).decode() for p in frames
-                    ],
+                    "content": (
+                        f"Describe the image in {language}. Give one JSON summary."
+                        if single
+                        else _prompt(shot_id, language)
+                    ),
+                    "images": images,
                 }
             ],
         }

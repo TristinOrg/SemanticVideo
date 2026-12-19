@@ -133,3 +133,32 @@ def test_local_route(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert route_local("vision").provider == "ollama"
     assert route_local("absent").provider == "local"
+
+
+def test_small_model_uses_contact_sheet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+
+    from PIL import Image
+
+    from semanticvideo.providers.local import Ollama
+
+    frame = tmp_path / "a.jpg"
+    Image.new("RGB", (40, 30)).save(frame)
+
+    def reply(request: Any, timeout: int) -> io.BytesIO:
+        data = json.loads(request.data)
+        assert len(data["messages"][0]["images"]) == 1
+        assert set(data["format"]["properties"]) == {"summary"}
+        return io.BytesIO(
+            json.dumps(
+                {"message": {"content": json.dumps({"summary": "bottles"})}}
+            ).encode()
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", reply)
+    assert (
+        Ollama("moondream").describe("s", (frame, frame), language="en").summary
+        == "bottles"
+    )
