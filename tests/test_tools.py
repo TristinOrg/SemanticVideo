@@ -30,3 +30,12 @@ def test_tracks() -> None:
 
     result = tracks([SemanticVideoDocument.model_validate_json(example.read_bytes())])
     assert result and all(row.time_range for group in result.values() for row in group)
+
+
+def test_ask() -> None:
+    from semanticvideo.query import ask
+
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    assert ask(doc, "When does Shibuya appear?")["evidence"]
+    assert ask(doc, "unrecorded")["status"] == "unknown"
+    assert main(["ask", str(example), "Shibuya"]) == 0

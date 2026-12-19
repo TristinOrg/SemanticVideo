@@ -334,6 +334,9 @@ def build_parser() -> argparse.ArgumentParser:
     review_parser.add_argument("annotation")
     review_parser.add_argument("decision", choices=["approve", "reject"])
     review_parser.add_argument("--note", default="")
+    qa = commands.add_parser("ask", help="Find time-cited answer passages.")
+    qa.add_argument("manifest", type=Path)
+    qa.add_argument("question")
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -520,6 +523,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.note,
             )
             _write_document_atomic(updated, args.manifest)
+            return 0
+        if args.command == "ask":
+            from semanticvideo.query import ask
+
+            print(
+                json.dumps(
+                    ask(_read_document(args.manifest), args.question),
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.command == "library":
             from semanticvideo.library import Library
