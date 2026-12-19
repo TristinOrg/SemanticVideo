@@ -13,16 +13,48 @@ def verify(runtime, clip, base):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            if self.path == "/api/tags":
+                data = {"models": [{"name": "fixture"}]}
+            elif self.headers.get("x-goog-api-key"):
+                data = {"models": [{"name": "models/fixture"}]}
+            else:
+                assert self.path == "/v1/models"
+                data = {"data": [{"id": "fixture"}]}
+            self.wfile.write(json.dumps(data).encode())
+
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.path, self.headers.get("Authorization"), body))
-            if body["model"] == "reject":
+            if body.get("model") == "reject":
                 self.send_error(401)
                 return
             message = {"message": {"content": "测试画面"}}
             self.send_response(200)
             self.end_headers()
-            if self.path != "/api/chat":
+            if self.path == "/v1/messages":
+                assert self.headers["x-api-key"] == "fixture-secret"
+                assert body["messages"][0]["content"][0]["source"]["data"]
+                message = {"content": [{"type": "text", "text": "测试画面"}]}
+            elif self.path == "/v1/models/fixture:generateContent":
+                assert self.headers["x-goog-api-key"] == "fixture-secret"
+                assert body["contents"][0]["parts"][1]["inline_data"]["data"]
+                message = {
+                    "candidates": [{"content": {"parts": [{"text": "测试画面"}]}}]
+                }
+            elif self.path == "/v1/responses":
+                assert body["input"][0]["content"][1]["image_url"]
+                message = {
+                    "output": [
+                        {
+                            "type": "message",
+                            "content": [{"type": "output_text", "text": "测试画面"}],
+                        }
+                    ]
+                }
+            elif self.path != "/api/chat":
                 message = {"choices": [message]}
             self.wfile.write(json.dumps(message).encode())
 
@@ -79,6 +111,32 @@ def verify(runtime, clip, base):
                     image = msg["content"][1]["image_url"]["url"].split(",")[1]
                 assert base64.b64decode(image).startswith(b"\xff\xd8")
             requests.clear()
+        for kind in (
+            "compatible",
+            "responses",
+            "anthropic",
+            "gemini",
+            "ollama",
+            "azure",
+        ):
+            config.update(
+                provider=kind,
+                model="fixture",
+                url=address if kind == "ollama" else address + "/v1",
+            )
+            for action in ("list", "test"):
+                reply = json.loads(
+                    subprocess.check_output(
+                        [runtime / "python.exe", "-I", "-B", "-m", "vision", action],
+                        input=json.dumps(config).encode(),
+                        timeout=30,
+                    )
+                )
+                assert reply == (
+                    {"models": ["fixture"]}
+                    if action == "list"
+                    else {"text": "测试画面"}
+                ), reply
         server.shutdown()
 
 
