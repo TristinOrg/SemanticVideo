@@ -136,6 +136,10 @@ class Smoke {
         Process firstWorker = null;
         timer.Tick += delegate {
             if (clock.Elapsed.TotalSeconds > 200) { app.Shutdown(3); return; }
+            if (Status(list.Items[2]) == "分析失败" || Status(list.Items[3]) == "分析失败") {
+                app.Shutdown(17);
+                return;
+            }
             if (frames.Items.Count == 0) return;
             var worker=(Process)type.GetField("localWorker",flags).GetValue(ui);
             if (firstWorker == null) {
@@ -143,6 +147,7 @@ class Smoke {
                 list.SelectedIndex = 3;
                 return;
             }
+            if (!Status(list.Items[3]).StartsWith("已完成")) return;
             if (firstWorker != worker || worker.HasExited) { app.Shutdown(16); return; }
             foreach (var item in list.Items) Console.WriteLine(Status(item));
             Snapshot(w,"finish");
