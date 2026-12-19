@@ -106,3 +106,17 @@ def test_openai_provider_reports_bad_responses(tmp_path: Path) -> None:
     )
     with pytest.raises(DescriptionProviderError, match="offline"):
         failing.describe("shot.0001", (frame,), language="en")
+
+
+def test_local_vision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    from semanticvideo.providers.local import Ollama
+
+    path = tmp_path / "frame"
+    path.write_bytes(b"jpeg")
+    payload = json.dumps({"message": {"content": json.dumps({"summary": "train"})}})
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda *a, **kw: io.BytesIO(payload.encode())
+    )
+    assert Ollama("test").describe("s", (path,), language="en").summary == "train"

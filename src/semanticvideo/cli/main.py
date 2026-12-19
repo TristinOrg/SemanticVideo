@@ -32,7 +32,7 @@ from semanticvideo.providers import (
     OpenAIShotDescriber,
     OpenAITranscriber,
 )
-from semanticvideo.providers.local import Offline
+from semanticvideo.providers.local import Offline, Ollama
 from semanticvideo.retrieval import load_index, read_documents, search, write_index
 from semanticvideo.storage import atomic_text
 
@@ -107,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     analyze_parser.add_argument(
         "--provider",
-        choices=("auto", "offline", "openai", "json", "agent"),
+        choices=("auto", "ollama", "offline", "openai", "json", "agent"),
         default="auto",
         help="Description provider (default: auto).",
     )
@@ -670,6 +670,8 @@ def _description_provider(
         raise SemanticVideoError(
             "--descriptions cannot be combined with --provider openai"
         )
+    if provider == "ollama":
+        return Ollama(args.model if args.model != "gpt-5.6" else "gemma3")
     if provider == "offline":
         return Offline()
     return OpenAIShotDescriber(model=args.model)
