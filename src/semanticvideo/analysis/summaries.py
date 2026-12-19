@@ -26,7 +26,10 @@ from semanticvideo.schema import (
 
 
 def _summaries(
-    observations: list[_ShotObservation], duration: RationalTime
+    observations: list[_ShotObservation],
+    duration: RationalTime,
+    *,
+    include_chapter: bool = False,
 ) -> tuple[SemanticSummary, ...]:
     shot_summaries = tuple(
         SemanticSummary(
@@ -78,7 +81,7 @@ def _summaries(
                 child_ids=tuple(s.id for s in group),
             )
         )
-    parents = chapters if len(chapters) > 1 else list(shot_summaries)
+    parents = chapters if include_chapter or len(chapters) > 1 else list(shot_summaries)
     video_text = " ".join(
         dict.fromkeys(parents[round(i * (len(parents) - 1) / 4)].text for i in range(5))
     )
@@ -91,7 +94,7 @@ def _summaries(
     )
     return (
         (video, *chapters, *shot_summaries)
-        if len(chapters) > 1
+        if include_chapter or len(chapters) > 1
         else (video, *shot_summaries)
     )
 

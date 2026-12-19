@@ -422,7 +422,11 @@ def analyze_video(
     graph.add("duplicates", _duplicate_groups, "relations")
     graph.add("moments", _moments, "observations")
     graph.add(
-        "summaries", lambda rows: _summaries(rows, media.duration), "observations"
+        "summaries",
+        lambda rows: _summaries(
+            rows, media.duration, include_chapter=interval_seconds is not None
+        ),
+        "observations",
     )
     graph.add(
         "changes",
@@ -829,6 +833,12 @@ def analyze_video(
                 analyzed_fields=("audio.sound_events",),
             ),
         )
+    from semanticvideo.analysis.observations import enrich
+
+    entities, highlights, coverage = (
+        enrich(annotations, segments) if interval_seconds is not None else ((), (), ())
+    )
+    capabilities = (*capabilities, *coverage)
     completed_at = datetime.now(UTC)
     all_annotation_ids = tuple(annotation.id for annotation in annotations)
     run = AnalysisRun(
@@ -873,7 +883,8 @@ def analyze_video(
         analysis_runs=(run,),
         capabilities=capabilities,
         relations=relations,
-        moments=results["moments"] + results["changes"],
+        entities=entities,
+        moments=results["moments"] + results["changes"] + highlights,
         summaries=results["summaries"],
         extensions=extensions,
     )
