@@ -175,3 +175,39 @@ def _run_ffmpeg(
 
 def _time(value: Fraction) -> RationalTime:
     return RationalTime(value=value.numerator, rate=value.denominator)
+
+
+def extract_batch(
+    path: Path,
+    times: tuple[RationalTime, ...],
+    outputs: tuple[Path, ...],
+    *,
+    executable: str = "ffmpeg",
+    timeout_seconds: float = 60,
+) -> None:
+    """Decode a contiguous group once and select each first frame at or after t."""
+    if not times or len(times) != len(outputs) or len(times) > 32:
+        raise ValueError("expected 1 to 32 frame targets")
+    start = min(t.fraction for t in times)
+    n = len(times)
+    graph = f"[0:v:0]split={n}" + "".join(f"[v{i}]" for i in range(n))
+    for i, t in enumerate(times):
+        graph += f";[v{i}]trim=start={float(t.fraction - start):.9f},setpts=PTS-STARTPTS[o{i}]"
+    cmd = [
+        executable,
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-ss",
+        f"{float(start):.9f}",
+        "-i",
+        str(path),
+        "-filter_complex",
+        graph,
+    ]
+    for i, target in enumerate(outputs):
+        cmd.extend(["-map", f"[o{i}]", "-frames:v", "1", "-q:v", "2", str(target)])
+    _run_ffmpeg(cmd, "batch extraction", timeout_seconds)
+    if any(not p.is_file() or not p.stat().st_size for p in outputs):
+        raise FFmpegExecutionError("batch extraction", 0, "missing frames")

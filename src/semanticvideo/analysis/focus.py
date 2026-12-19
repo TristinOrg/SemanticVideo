@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from pydantic import JsonValue
 
 from semanticvideo.analysis.registry import Analyzer, Registry
-from semanticvideo.analysis.shots import extract_frame, representative_times
+from semanticvideo.analysis.shots import extract_batch, representative_times
 from semanticvideo.analysis.signals import analyze_representative_frames
 from semanticvideo.schema import SemanticVideoDocument, TimeRange
 from semanticvideo.storage import relink
@@ -36,9 +36,10 @@ def inspect_range(
     registry = registry or defaults()
     rows = []
     with TemporaryDirectory() as temp:
-        for index, timestamp in enumerate(representative_times(span, count=count)):
-            path = Path(temp) / f"{index}.jpg"
-            extract_frame(source, timestamp, path)
+        times = representative_times(span, count=count)
+        paths = tuple(Path(temp) / f"{index}.jpg" for index in range(len(times)))
+        extract_batch(source, times, paths)
+        for path, timestamp in zip(paths, times, strict=True):
             item: dict[str, JsonValue] = {
                 "time": timestamp.model_dump(),
                 "results": registry.execute(path, targets),
