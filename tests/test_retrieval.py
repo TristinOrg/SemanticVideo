@@ -95,3 +95,18 @@ def test_library(tmp_path: Path) -> None:
     from semanticvideo.library import duplicates
 
     assert len(duplicates([copy, manifest])) == 1
+
+
+def test_vectors(tmp_path: Path) -> None:
+    import pytest
+
+    from semanticvideo.vectors import embed, load, nearest, save
+
+    rows = embed(index_document(document()), "test", lambda text: [1.0, 0.0])
+    path = tmp_path / "vectors"
+    save(path, rows)
+    assert nearest(load(path), [2, 0], "test")[0].score == 1
+    with pytest.raises(ValueError):
+        nearest(rows, [1, 0], "other")
+    with pytest.raises(ValueError):
+        nearest(rows, [0, 0], "test")
