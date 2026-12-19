@@ -5,6 +5,7 @@ from math import hypot, isfinite
 from pathlib import Path
 
 from semanticvideo.retrieval import SearchHit, SearchRecord
+from semanticvideo.schema import SemanticVideoDocument
 from semanticvideo.schema._base import SemanticModel
 from semanticvideo.storage import atomic_text
 
@@ -52,3 +53,30 @@ def nearest(
         if score > 0:
             hits.append(SearchHit(record=row.record, score=min(score, 1.0)))
     return sorted(hits, key=lambda h: -h.score)[:limit]
+
+
+def embed_frames(
+    doc: SemanticVideoDocument,
+    base: Path,
+    model: str,
+    encode: Callable[[Path], Sequence[float]],
+) -> list[Vector]:
+    from semanticvideo.storage import fingerprint
+
+    result = []
+    for frame in doc.artifacts:
+        if frame.type != "representative_frame" or not frame.time_range:
+            continue
+        path = base / frame.uri
+        if not frame.checksum or fingerprint(path) != frame.checksum:
+            raise ValueError("frame checksum mismatch")
+        row = SearchRecord(
+            document_id=doc.document_id,
+            source_id=frame.id,
+            kind="image",
+            time_range=frame.time_range,
+            text=frame.uri,
+            media_uri=doc.media.uri,
+        )
+        result.append(Vector(record=row, model=model, values=unit(encode(path))))
+    return result

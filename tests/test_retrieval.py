@@ -110,3 +110,26 @@ def test_vectors(tmp_path: Path) -> None:
         nearest(rows, [1, 0], "other")
     with pytest.raises(ValueError):
         nearest(rows, [0, 0], "test")
+
+
+def test_visual_vectors(tmp_path: Path) -> None:
+    from semanticvideo.schema import Artifact
+    from semanticvideo.storage import fingerprint
+    from semanticvideo.vectors import embed_frames
+
+    path = tmp_path / "frame"
+    path.write_bytes(b"jpeg")
+    doc = document()
+    frame = Artifact(
+        id="a",
+        type="representative_frame",
+        uri="frame",
+        checksum=fingerprint(path),
+        time_range=doc.moments[0].time_range,
+    )
+    assert (
+        embed_frames(
+            doc.model_copy(update={"artifacts": (frame,)}), tmp_path, "m", lambda p: [1]
+        )[0].record.kind
+        == "image"
+    )
