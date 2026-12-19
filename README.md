@@ -1,16 +1,44 @@
 # SemanticVideo
 
-Open, reusable semantic sidecar format for video understanding.
+Search video by what happened, inspect the evidence and take selected shots into an edit.
 
-SemanticVideo analyzes media once and preserves time-aligned core content,
-evidence, confidence, coverage, and provenance beside the source file. AI agents
-and applications can reuse that understanding instead of repeatedly decoding the
-whole video and extracting the same screenshots. It does not replace MP4, MOV,
-MKV, codecs, editors, or renderers.
+[中文快速上手](docs/quickstart.zh-CN.md) · [CLI recipes](docs/workflows.md) · [Format](docs/semantic-format.md) · [Agent workflow](docs/agent-workflow.md)
 
-```text
-Raw video -> understand once -> reusable semantic manifest -> any AI/application
+SemanticVideo stores timed descriptions, speech, quality signals and evidence in
+a portable JSON file next to each video. Reuse the same observations from Python,
+a terminal, an MCP client or an offline browser.
+
+## Try it without a video or an API key
+
+With Python 3.12+ and [uv](https://docs.astral.sh/uv/) installed, run
+
+```sh
+git clone https://github.com/TristinOrg/SemanticVideo.git
+cd SemanticVideo
+uv run semanticvideo ask examples/japan-trip/GX010231.semantic.json "When does Shibuya appear?"
+uv run semanticvideo studio examples/japan-trip/GX010231.semantic.json -o review.html
 ```
+
+Open `review.html` in a browser. Select the scene at **41.20 s** or search for
+**涩谷** to jump to the timed speech. The sample includes annotations only.
+Choose a local video for playback when working with your own sidecars.
+
+![Offline Studio showing a timed scene, speech, quality and review controls](docs/studio.png)
+
+## Analyze your first video
+
+With FFmpeg and ffprobe on PATH, try the offline workflow first.
+
+```sh
+uv run semanticvideo analyze clip.mp4 --provider offline --include checksum --cache private/cache.db
+uv run semanticvideo verify clip.semantic.json
+uv run semanticvideo studio clip.semantic.json -o clip.html
+```
+
+Offline mode measures picture and audio signals. For descriptions of objects
+and actions, use a local vision model, a verified agent bundle or an optional
+cloud provider. Read [the workflow guide](docs/workflows.md) for privacy,
+model selection, search, timeline exchange and integration examples.
 
 > [!IMPORTANT]
 > SemanticVideo is an early specification and reference implementation. The
@@ -73,9 +101,10 @@ reference rough-cut consumer:
 - rebuildable JSONL search indexes across one or many manifests
 - tests, linting, typing, CI, documentation, and architectural decisions
 
-Embeddings and OpenTimelineIO interchange remain later milestones.
+Optional local embeddings, read-only MCP tools and cuts-only OpenTimelineIO
+exchange are available in the [workflow guide](docs/workflows.md).
 
-## Quick start
+## Developer setup
 
 Requirements: Python 3.12+, [`uv`](https://docs.astral.sh/uv/), and FFmpeg's
 `ffprobe` executable for media inspection.
@@ -102,9 +131,8 @@ metadata, audio layout, language, timestamps, and filesystem facts as JSON.
 Generate the required editing information in one file:
 
 ```bash
-uv sync --extra openai
-set OPENAI_API_KEY=your_key
-uv run semanticvideo analyze GX010231.MP4 --language zh-CN
+export OPENAI_API_KEY=your_key
+uv run --extra openai semanticvideo analyze GX010231.MP4 --language zh-CN
 ```
 
 No API key is required when Codex or another agent drives the analysis:
@@ -116,9 +144,9 @@ uv run semanticvideo analyze GX010231.MP4 \
   --agent-response GX010231.task/response.json
 ```
 
-The default `GX010231.semantic.json` always contains core media facts, contiguous
+The default `GX010231.semantic.json` contains core media facts, contiguous
 shot ranges, three representative times per shot, structured scene descriptions,
-editing fitness, audio levels, and segment relations.
+editing fitness, audio levels when available, and segment relations.
 The command fails instead of silently writing an incomplete manifest if description
 generation is unavailable.
 
@@ -148,7 +176,7 @@ uv run semanticvideo enrich GX010231.semantic.json response.supplement.json
 Build and query a disposable index (the manifests remain authoritative):
 
 ```powershell
-uv run semanticvideo index *.semantic.json -o semantic.index.jsonl
+uv run semanticvideo index GX010231.semantic.json -o semantic.index.jsonl
 uv run semanticvideo search semantic.index.jsonl "Tokyo Tower Conan"
 ```
 
