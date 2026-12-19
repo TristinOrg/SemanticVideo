@@ -478,3 +478,26 @@ def test_visual_cost(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         rpm=60000,
     )
     assert doc.analysis_runs[0].parameters["estimated_visual_cost"] == "0.2"
+
+
+def test_semantic_chapter_boundary() -> None:
+    from semanticvideo.analysis.relations import _ShotObservation
+    from semanticvideo.analysis.summaries import _summaries
+    from semanticvideo.schema import TimeRange
+
+    def t(n: int) -> RationalTime:
+        return RationalTime(value=n, rate=1)
+
+    rows = [
+        _ShotObservation(
+            i,
+            TimeRange(start=t(i), duration=t(1)),
+            (),
+            ShotDescription(summary=label, objects=(label,)),
+            FrameSignals(1, 1, 1, 1, 0),
+        )
+        for i, label in enumerate(["bus", "bus", "river", "river"])
+    ]
+    result = _summaries(rows, t(4))
+    assert len(result[0].child_ids) == 2
+    assert result[2].time_range.start.seconds == 2

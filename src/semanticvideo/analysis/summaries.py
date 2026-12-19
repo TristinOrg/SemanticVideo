@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from fractions import Fraction
 
-from semanticvideo.analysis.relations import _ShotObservation
+from semanticvideo.analysis.relations import _semantic_values, _ShotObservation
 from semanticvideo.analysis.transcription import (
     TranscriptResult,
 )
@@ -39,15 +39,36 @@ def _summaries(
         for item in observations
     )
     chapters: list[SemanticSummary] = []
-    for offset in range(0, len(shot_summaries), 8):
-        group = shot_summaries[offset : offset + 8]
+    starts = [0]
+    for i in range(1, len(observations)):
+        previous, current = observations[i - 1 : i + 1]
+        left = _semantic_values(previous.description)
+        right = _semantic_values(current.description)
+        change = bool(left and right and not left.intersection(right))
+        visual = (
+            previous.frame_signals.average_hash ^ current.frame_signals.average_hash
+        ).bit_count()
+        if (
+            change
+            or (visual >= 28 and not left.intersection(right))
+            or i - starts[-1] >= 8
+        ):
+            starts.append(i)
+    from itertools import pairwise
+
+    for offset, end in pairwise([*starts, len(observations)]):
+        group = shot_summaries[offset:end]
         first = group[0].time_range
         captions = list(dict.fromkeys(s.text for s in group))
         chapters.append(
             SemanticSummary(
                 id=f"summary.chapter.{len(chapters) + 1:04d}",
                 level=SummaryLevel.CHAPTER,
-                text=" ".join(captions[:3]),
+                text=" ".join(
+                    captions
+                    if len(captions) <= 3
+                    else [captions[0], captions[len(captions) // 2], captions[-1]]
+                ),
                 time_range=TimeRange(
                     start=first.start,
                     duration=_fraction_time(
@@ -58,7 +79,9 @@ def _summaries(
             )
         )
     parents = chapters if len(chapters) > 1 else list(shot_summaries)
-    video_text = " ".join(dict.fromkeys(item.text for item in parents[:5]))
+    video_text = " ".join(
+        dict.fromkeys(parents[round(i * (len(parents) - 1) / 4)].text for i in range(5))
+    )
     video = SemanticSummary(
         id="summary.video",
         level=SummaryLevel.VIDEO,
