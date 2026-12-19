@@ -135,7 +135,7 @@ def test_local_route(monkeypatch: pytest.MonkeyPatch) -> None:
     assert route_local("absent").provider == "local"
 
 
-def test_small_model_uses_contact_sheet(
+def test_small_model_receives_one_view(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import io

@@ -468,6 +468,10 @@ def analyze_video(
             for artifact in artifacts
             if artifact.metadata.get("shot_id") == item.shot_id
         )
+        if getattr(describer, "center_only", False):
+            center = len(timestamp_value) // 2
+            timestamp_value = timestamp_value[center : center + 1]
+            frame_artifacts = frame_artifacts[center : center + 1]
         evidence_items = (
             tuple(
                 Evidence(
@@ -727,7 +731,11 @@ def analyze_video(
                     start=t, duration=RationalTime(value=1, rate=t.rate * 1000000)
                 )
                 for obs in observations
-                for t in obs.representative_times
+                for t in (
+                    (obs.representative_times[len(obs.representative_times) // 2],)
+                    if getattr(describer, "center_only", False)
+                    else obs.representative_times
+                )
             ),
         ),
         CapabilityReport(

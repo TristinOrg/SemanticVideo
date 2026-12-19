@@ -86,7 +86,7 @@ function select(r){
  $('position').textContent=clock(t)+' – '+clock(t+d)
  $('details').textContent=JSON.stringify(r,null,2)
  $('review').style.display=r.status?'flex':'none'
- $('status').textContent=r.status?.replaceAll('_',' ')||''
+ $('status').textContent=r.status==='machine_generated'?'Unverified · machine generated':r.status?.replaceAll('_',' ')||''
  if(src)video.currentTime=t
  for(const b of document.querySelectorAll('[data-id]'))b.classList.toggle('active',b.dataset.id===r.id)
 }

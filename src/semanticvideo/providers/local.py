@@ -27,12 +27,13 @@ class Offline:
 
 class Ollama(Offline):
     name = "ollama-vision"
-    version = "2"
+    version = "3"
     source = ProvenanceSource.LOCAL_MODEL
     provider = "ollama"
 
     def __init__(self, model: str):
         self.model = model
+        self.center_only = model.split(":")[0] == "moondream"
 
     def describe(
         self, shot_id: str, frames: tuple[Path, ...], *, language: str
@@ -55,24 +56,9 @@ class Ollama(Offline):
             raise ValueError("expected at least one frame")
         if single:
             schema["properties"] = {"summary": schema["properties"]["summary"]}
-        if single and len(frames) > 1:
-            from io import BytesIO
-
-            from PIL import Image
-
-            columns = min(3, len(frames))
-            sheet = Image.new(
-                "RGB", (columns * 384, 256 * ((len(frames) + columns - 1) // columns))
-            )
-            for i, path in enumerate(frames):
-                with Image.open(path) as frame:
-                    frame.thumbnail((384, 256))
-                    sheet.paste(frame, ((i % columns) * 384, (i // columns) * 256))
-            buffer = BytesIO()
-            sheet.save(buffer, format="JPEG", quality=90)
-            images = [base64.b64encode(buffer.getvalue()).decode()]
-        else:
-            images = [base64.b64encode(p.read_bytes()).decode() for p in frames]
+        if single:
+            frames = (frames[len(frames) // 2],)
+        images = [base64.b64encode(p.read_bytes()).decode() for p in frames]
         payload = {
             "model": self.model,
             "format": schema,
