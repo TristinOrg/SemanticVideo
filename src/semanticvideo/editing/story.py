@@ -62,7 +62,7 @@ def plan_story(
             if len(beats) == len(queries) - 1
             else "detail"
         )
-        for index, (asset, candidate, matches) in enumerate(candidates):
+        for index, (asset, _candidate, matches) in enumerate(candidates):
             hits = search(matches, query, limit=1)
             if hits or query == "*":
                 score = hits[0].score if hits else 0.0

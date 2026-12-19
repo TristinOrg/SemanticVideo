@@ -7,7 +7,7 @@ from statistics import median
 
 
 def tempo(energy: list[float], hz: int = 100) -> float:
-    """Normalized onset autocorrelation over 60–180 BPM."""
+    """Normalized onset autocorrelation over 60-180 BPM."""
     if len(energy) < hz * 4:
         raise ValueError("at least four seconds of music required")
     rises = [max(0.0, x - y) for x, y in zip(energy[1:], energy[:-1], strict=True)]
