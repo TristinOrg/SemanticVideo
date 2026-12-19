@@ -327,6 +327,11 @@ def build_parser() -> argparse.ArgumentParser:
     duplicates_parser = commands.add_parser(
         "duplicates", help="Find identical files by content."
     )
+    duplicates_parser.add_argument(
+        "--frames",
+        action="store_true",
+        help="Compare verified keyframes from manifests.",
+    )
     duplicates_parser.add_argument("paths", type=Path, nargs="+")
     focus = commands.add_parser("focus", help="Inspect only a source interval.")
     focus.add_argument(
@@ -387,6 +392,10 @@ def build_parser() -> argparse.ArgumentParser:
     similar.add_argument("query")
     similar.add_argument("--model", type=Path, required=True)
     similar.add_argument("--limit", type=_positive_int, default=20)
+    track = commands.add_parser(
+        "tracks", help="Trace linked entities through source intervals."
+    )
+    track.add_argument("manifest", nargs="+", type=Path)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -557,9 +566,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stdout.write(f"Enriched {output}\n")
             return 0
         if args.command == "duplicates":
-            from semanticvideo.library import duplicates
+            from semanticvideo.library import duplicates, similar_frames
 
-            print(json.dumps(duplicates(args.paths)))
+            print(
+                json.dumps(
+                    similar_frames(args.paths)
+                    if args.frames
+                    else duplicates(args.paths)
+                )
+            )
             return 0
         if args.command == "focus":
             from semanticvideo.analysis.focus import defaults, inspect_range
@@ -688,6 +703,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                         )
                     )
             save(args.output, vectors)
+            return 0
+        if args.command == "tracks":
+            from semanticvideo.library import tracks
+
+            grouped = tracks(list(read_documents(args.manifest)))
+            print(
+                json.dumps(
+                    {
+                        key: [r.model_dump(mode="json") for r in rows]
+                        for key, rows in grouped.items()
+                    },
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

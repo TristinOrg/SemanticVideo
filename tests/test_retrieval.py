@@ -140,3 +140,28 @@ def test_hybrid() -> None:
 
     rows = embed(index_document(document()), "test", lambda text: [1.0, 0.0])
     assert hybrid(rows, "Tokyo", [1, 0], "test")[0].score == 1
+
+
+def test_similar_frames(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from semanticvideo.cli.main import main
+    from semanticvideo.library import similar_frames
+    from semanticvideo.schema import Artifact
+    from semanticvideo.storage import fingerprint
+
+    image = tmp_path / "frame.jpg"
+    Image.new("RGB", (10, 10), "red").save(image)
+    artifact = Artifact(
+        id="a", type="representative_frame", uri=image.name, checksum=fingerprint(image)
+    )
+    paths = []
+    for key in ("one", "two"):
+        path = tmp_path / key
+        doc = document().model_copy(
+            update={"document_id": key, "artifacts": (artifact,)}
+        )
+        path.write_bytes(doc.model_dump_json().encode())
+        paths.append(path)
+    assert len(similar_frames(paths)) == 1
+    assert main(["tracks", str(paths[0])]) == 0

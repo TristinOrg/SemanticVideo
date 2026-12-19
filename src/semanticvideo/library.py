@@ -101,3 +101,37 @@ def tracks(documents: list[SemanticVideoDocument]) -> dict[str, list[SearchRecor
     for group in result.values():
         group.sort(key=lambda r: r.time_range.start_fraction if r.time_range else 0)
     return result
+
+
+def similar_frames(
+    paths: list[Path], max_distance: int = 2
+) -> list[tuple[str, str, int]]:
+    """Return cross-asset visual candidates for review, never auto-delete."""
+    from semanticvideo.analysis.signals import analyze_representative_frames
+    from semanticvideo.storage import fingerprint
+
+    buckets: dict[tuple[int, int], set[tuple[str, str, int]]] = {}
+    matches = []
+    if not 0 <= max_distance <= 2:
+        raise ValueError("expected distance 0 to 2")
+    for path in sorted(set(paths)):
+        document = SemanticVideoDocument.model_validate_json(path.read_bytes())
+        for item in document.artifacts:
+            if item.type != "representative_frame":
+                continue
+            frame = path.parent / item.uri
+            if not item.checksum or fingerprint(frame) != item.checksum:
+                raise ValueError("stale frame evidence")
+            value = analyze_representative_frames((frame,)).average_hash
+            label = f"{path}#{item.id}"
+            keys = list(
+                enumerate((value >> 42, (value >> 21) & 0x1FFFFF, value & 0x1FFFFF))
+            )
+            candidates = set().union(*(buckets.setdefault(k, set()) for k in keys))
+            for other, ref, previous in sorted(candidates):
+                distance = (previous ^ value).bit_count()
+                if other != document.document_id and distance <= max_distance:
+                    matches.append((ref, label, distance))
+            for k in keys:
+                buckets[k].add((document.document_id, label, value))
+    return matches
