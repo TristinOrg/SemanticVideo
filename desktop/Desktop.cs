@@ -136,12 +136,13 @@ partial class Desktop {
                 var saved = Profiles.Read(settingsPath);
                 profiles = saved.Items.ToArray();
                 active = saved.Active;
-                RefreshProfile();
+                ConfigureLocal(false);
             } catch (Exception) {
                 active = 0;
                 Get<TextBlock>("Foot").Text = "配置读取失败。已切换离线模式。请检查 Windows 账户或重新设置。";
             }
         }
+        if (!File.Exists(settingsPath)) ConfigureLocal(true);
         window.Closing += delegate { closing = true; if (running != null) running.Stop(); };
     }
 
@@ -163,7 +164,7 @@ partial class Desktop {
     void Add(string[] paths) {
         if (paths.Length == 0) return;
         var config = Current;
-        if (config.provider != "offline") {
+        if (config.provider != "offline" && config.provider != "bundled") {
             string notice = "将发送压缩采样画面到以下服务，可能产生费用。\n\n" +
                 config.url + "\n模型   " + config.model + "\n最多 " + paths.Length + " 段视频，每段不超过 " +
                 config.limit + " 帧。每帧一次请求。\n不发送音频、文件名或完整视频。";
@@ -197,7 +198,7 @@ partial class Desktop {
             var j = queue.Dequeue();
             if (j.Cancelled) continue;
             running = j;
-            j.Status = j.Profile.provider == "offline" ? "正在加载本地模型" : "正在请求画面描述";
+            j.Status = j.Profile.provider == "offline" || j.Profile.provider == "bundled" ? "正在加载本地模型" : "正在请求画面描述";
             if (Selected == j) Render();
             try {
                 Directory.CreateDirectory(j.Output);

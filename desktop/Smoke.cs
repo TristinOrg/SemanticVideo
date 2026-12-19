@@ -64,7 +64,8 @@ class Smoke {
         w.Show();
         var settings = (Window)type.GetMethod("Settings", flags).Invoke(ui,null);
         var selector = (ComboBox)settings.FindName("Provider");
-        if (selector.SelectedIndex != 0) return 5;
+        bool enhanced = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "caption", "llama-mtmd-cli.exe"));
+        if (selector.SelectedIndex != (enhanced ? selector.Items.Count - 1 : 0)) return 5;
         selector.SelectedIndex = 1;
         var url = (TextBox)settings.FindName("Url");
         var key = (PasswordBox)settings.FindName("Key");

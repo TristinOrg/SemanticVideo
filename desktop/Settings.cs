@@ -36,7 +36,29 @@ partial class Desktop {
     int active;
     Provider Current { get { return profiles[active]; } }
 
+    void ConfigureLocal(bool fresh) {
+        bool available = File.Exists(Path.Combine(runtime, "caption", "llama-mtmd-cli.exe"));
+        var selected = Current;
+        var items = profiles.Where(p => p.provider != "bundled").ToList();
+        if (available) {
+            var local = new Provider { title = "离线中文描述 · Qwen3.5", provider = "bundled",
+                model = "Qwen3.5-0.8B", limit = 4 };
+            items.Add(local);
+            if (fresh || selected.provider == "bundled") selected = local;
+        }
+        profiles = items.ToArray();
+        active = Math.Max(0, items.IndexOf(selected));
+        RefreshProfile();
+    }
+
     void RefreshProfile() {
+        if (Current.provider == "bundled") {
+            Get<Button>("SettingsButton").Content = "模型设置  ·  离线中文";
+            Get<TextBlock>("Hint").Text = "用 Qwen 在本机生成带时间点的中文画面描述。";
+            Get<TextBlock>("Foot").Text = "Qwen3.5-0.8B  ·  离线 CPU  /  每段最多 4 帧  /  可在模型设置中切换快速检测";
+            if (Selected != null) Render();
+            return;
+        }
         string label = active == 0 ? "内置离线" : Current.title;
         Get<Button>("SettingsButton").Content = "模型设置  ·  " + (label.Length > 12 ? label.Substring(0,12) + "…" : label);
         Get<TextBlock>("Hint").Text = active == 0 ? "自动标记人物、车辆和动物等目标，生成带时间点的预览。" :
@@ -174,10 +196,14 @@ partial class Desktop {
             if (i < 0) return;
             loading = true;
             reset();
-            remove.IsEnabled = i > 0;
-            ((FrameworkElement)dialog.FindName("Fields")).Visibility = i == 0 ? Visibility.Collapsed : Visibility.Visible;
+            bool bundled = entries[i].provider == "bundled";
+            remove.IsEnabled = i > 0 && !bundled;
+            ((FrameworkElement)dialog.FindName("Fields")).Visibility = i == 0 || bundled ? Visibility.Collapsed : Visibility.Visible;
             var p = entries[i];
-            if (i == 0) {
+            if (bundled) {
+                key.Clear();
+                help.Text = "Qwen3.5-0.8B · 4 位量化。每段最多分析 4 张缩略图。全程在本机运行，无需密钥。描述可能有误，请核对原画面。";
+            } else if (i == 0) {
                 help.Text = "使用内置 CPU 模型识别 20 类目标。无需联网或密钥。";
                 key.Clear();
             } else {
@@ -190,14 +216,14 @@ partial class Desktop {
                 limit.Text = p.limit.ToString();
             }
             loading = false;
-            if (i > 0 && !String.IsNullOrEmpty(p.model) && dialog.IsVisible) await query(false);
+            if (i > 0 && !bundled && !String.IsNullOrEmpty(p.model) && dialog.IsVisible) await query(false);
         };
         selector.SelectedIndex = active;
         bool rendered = false;
         dialog.ContentRendered += async delegate {
             if (rendered) return;
             rendered = true;
-            if (selector.SelectedIndex > 0 && list.IsEnabled) await query(false);
+            if (selector.SelectedIndex > 0 && entries[selector.SelectedIndex].provider != "bundled" && list.IsEnabled) await query(false);
         };
         ((Button)dialog.FindName("New")).Click += delegate {
             var p = Preset("自定义 " + entries.Count, 1);
@@ -216,7 +242,7 @@ partial class Desktop {
         ((Button)dialog.FindName("Apply")).Click += delegate {
             int i = selector.SelectedIndex;
             status.Foreground = Brushes.SandyBrown;
-            if (i > 0) {
+            if (i > 0 && entries[i].provider != "bundled") {
                 var p = collect(true);
                 if (p == null) return;
                 if (entries.Where((item,index) => index != i).Any(item => item.title == p.title)) {
