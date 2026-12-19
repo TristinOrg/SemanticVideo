@@ -38,9 +38,18 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{backgroun
 <details><summary>Inspect source and provenance</summary><pre id="details"></pre></details>
 </article><aside>
 <input type="search" placeholder="Search descriptions, speech, places…" aria-label="Search observations" id="search">
+<select id="kind" aria-label="Observation type" style="padding:8px;margin:8px 0">
+<option value="">All observations</option><option value="scene">Scenes</option>
+<option value="highlight">Highlights</option><option value="chapter">Chapters</option>
+<option value="video">Video summary</option><option value="subject">Subjects</option>
+<option value="speech">Speech</option><option value="audio">Audio</option>
+<option value="quality">Quality</option><option value="editorial">Editing</option>
+</select>
+<small>主体:汽车 · ocr:EXIT · after:10 before:30</small>
 <footer style="margin:16px 0"><h2>Observations</h2><output id="total"></output></footer>
 <div id="list"></div>
 </aside></div>
+<section id="plans" style="display:grid;gap:6px;margin-top:16px"></section>
 <details><summary>Analysis coverage and run history</summary><pre id="runs"></pre></details>
 </main>
 <script type="application/json" id="data">__MANIFEST__</script>
@@ -62,7 +71,7 @@ $('title').textContent=doc.media.uri.split(/[\\/]/).pop()
 const count=(n,word)=>n+' '+word+(n===1?'':'s')
 $('stats').textContent=[count(doc.segments.length,'segment'),count(doc.moments.length,'moment'),count(doc.artifacts.length,'artifact')].join('  /  ')
 $('runs').textContent=JSON.stringify([doc.capabilities,doc.analysis_runs],null,2)
-$('end').textContent=clock(duration)
+$('end').textContent=clock(duration);$('kind').value='';showPlans()
 draw()
 }
 $('manifest').onchange=async e=>{
@@ -76,6 +85,7 @@ function caption(r){
  const v=r.value||r
  if(r.kind==='quality')return Object.entries(v).filter(([,n])=>n!=null).map(([k,n])=>k.replaceAll('_',' ')+' '+(typeof n==='number'?Math.round(100*n)+'%':n?'yes':'no')).join(' · ')
  if(r.kind==='audio')return [v.summary,v.mean_volume_dbfs==null?'':v.mean_volume_dbfs+' dBFS',...(v.sound_events||[])].filter(Boolean).join(' · ')
+ if(r.kind==='scene')return [v.summary||v.description,...(v.subjects||[]),...(v.actions||[]),...(v.visible_text||[]),v.shot_type,v.camera_movement].filter(Boolean).join(' · ')
  return v.summary||v.text||v.name||v.description||v.label||v.reasons?.join(' · ')||JSON.stringify(v)
 }
 function select(r){
@@ -90,9 +100,42 @@ function select(r){
  if(src)video.currentTime=t
  for(const b of document.querySelectorAll('[data-id]'))b.classList.toggle('active',b.dataset.id===r.id)
 }
+function matches(r,q,kind){
+ const v=r.value||r
+ const type=r.kind||r.level||'moment'
+ if(kind==='highlight'?!r.id.startsWith('highlight.'):kind&&type!==kind)return false
+ const span=r.time_range, start=sec(span.start), end=start+sec(span.duration)
+ const words=q.replace(/视频里|什么时候|几秒|有没有|出现|哪里|在哪|请找出|[？?]|\b(when|show|me|find|the|where|is|does|appear)\b/gi,' ').trim()
+ const attributes={主体:'subjects',物体:'objects',动作:'actions',文字:'visible_text',场景:'environment',运镜:'camera_movement',景别:'shot_type',subject:'subjects',object:'objects',action:'actions',ocr:'visible_text'}
+ return words.split(/\s+/).every(word=>{
+  const match=word.match(/^([^:：]+)[:：](.+)$/)
+  if(!match)return JSON.stringify(v).toLowerCase().includes(word)
+  const [,key,val]=match
+  if(key==='after')return end>Number(val)
+  if(key==='before')return start<Number(val)
+  if(key==='kind')return type===val
+  const field=Object.hasOwn(attributes,key)?attributes[key]:key
+  return Object.hasOwn(v,field)&&JSON.stringify(v[field]).toLowerCase().includes(val)
+ })
+}
+function showPlans(){
+ const box=$('plans');box.replaceChildren()
+ for(const plan of doc.edit_plans||[]){
+  const label=document.createElement('h2');label.textContent=plan.name;box.append(label)
+  for(const [i,clip] of plan.clips.entries()){
+   const seg=doc.segments.find(s=>s.id===clip.source_segment_id)
+   const scene=items.find(r=>r.kind==='scene'&&seg?.annotation_ids?.includes(r.id))
+   const button=document.createElement('button')
+   button.textContent=(i+1)+' · '+clock(sec(clip.source_range.start))+' · '+(scene?caption(scene):clip.id)
+   button.onclick=()=>{if(scene)select(scene);if(src)video.currentTime=sec(clip.source_range.start)}
+   box.append(button)
+  }
+ }
+}
+$('kind').onchange=draw
 function draw(){
  const q=$('search').value.toLowerCase().trim()
- const rows=items.filter(r=>JSON.stringify(r).toLowerCase().includes(q))
+ const rows=items.filter(r=>matches(r,q,$('kind').value))
  $('list').replaceChildren();$('rail').replaceChildren()
  $('total').textContent=rows.length+' of '+items.length
  for(const r of rows){
@@ -137,7 +180,7 @@ $('undo').onclick=()=>{
  const [record,previous,generated]=changes.pop()
  record.status=previous;record.provenance.pop();doc.generated_at=generated
  doc.extensions['org.semanticvideo.reviews'].pop();$('undo').disabled=!changes.length
- current=record;$('search').value='';draw()
+ current=record;$('kind').value='';$('search').value='';draw()
 }
 $('save').onclick=()=>{
  const a=document.createElement('a')
