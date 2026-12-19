@@ -52,7 +52,7 @@ class Smoke {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         var broken = Path.GetFullPath("invalid.mp4");
         File.WriteAllText(broken,"invalid video");
-        var data = new DataObject(DataFormats.FileDrop,new [] {args[0],broken,args[0]});
+        var data = new DataObject(DataFormats.FileDrop,new [] {args[0],broken,args[0],args[0]});
         var drop = (DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs),flags,null,
             new object[] {data,DragDropKeyStates.None,DragDropEffects.Copy,w,new Point(100,100)},null);
         drop.RoutedEvent = UIElement.PreviewDropEvent;
@@ -129,19 +129,27 @@ class Smoke {
         Snapshot(w,"start");
         w.Dispatcher.BeginInvoke(new Action(delegate {
             w.RaiseEvent(drop);
-            if (list.Items.Count != 3) { app.Shutdown(2); return; }
+            if (list.Items.Count != 4) { app.Shutdown(2); return; }
             ((Button)w.FindName("Action")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             list.SelectedIndex = 2;
         }));
+        Process firstWorker = null;
         timer.Tick += delegate {
             if (clock.Elapsed.TotalSeconds > 200) { app.Shutdown(3); return; }
             if (frames.Items.Count == 0) return;
+            var worker=(Process)type.GetField("localWorker",flags).GetValue(ui);
+            if (firstWorker == null) {
+                firstWorker = worker;
+                list.SelectedIndex = 3;
+                return;
+            }
+            if (firstWorker != worker || worker.HasExited) { app.Shutdown(16); return; }
             foreach (var item in list.Items) Console.WriteLine(Status(item));
             Snapshot(w,"finish");
             Console.WriteLine(((TextBlock)w.FindName("Summary")).Text);
             Console.WriteLine(clock.Elapsed);
             app.Shutdown(Status(list.Items[0]) == "已取消" && Status(list.Items[1]) == "分析失败"
-                && Status(list.Items[2]).StartsWith("已完成") && ((Image)w.FindName("Preview")).Source != null ? 0 : 4);
+                && Status(list.Items[2]).StartsWith("已完成") && Status(list.Items[3]).StartsWith("已完成") && ((Image)w.FindName("Preview")).Source != null ? 0 : 4);
         };
         timer.Start();
         return app.Run();

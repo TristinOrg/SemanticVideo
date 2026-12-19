@@ -23,6 +23,7 @@ public class Frame {
 }
 
 public class Update {
+    public string backend { get; set; }
     public string error { get; set; }
     public int progress { get; set; }
     public int frames { get; set; }
@@ -144,7 +145,14 @@ partial class Desktop {
             }
         }
         if (!File.Exists(settingsPath)) RefreshProfile();
-        window.Closing += delegate { closing = true; if (running != null) running.Stop(); };
+        window.Closing += delegate {
+            closing = true;
+            if (running != null) running.Stop();
+            if (localWorker != null && (running == null || running.Worker != localWorker)) {
+                StopWorker(localWorker);
+                localWorker = null;
+            }
+        };
     }
 
     void ResetBorder() { Get<Border>("Panel").BorderBrush = new SolidColorBrush(Color.FromRgb(51,64,81)); }
@@ -221,46 +229,80 @@ partial class Desktop {
         }
     }
 
-    async Task Analyze(Job j) {
-        var info = new ProcessStartInfo(Path.Combine(runtime, "python.exe"),
-            "-I -B -m worker \"" + j.Source + "\" \"" + j.Output + "\" --settings") {
+    Process localWorker;
+
+    static void StopWorker(Process p) {
+        if (p == null) return;
+        try { if (!p.HasExited) p.Kill(); }
+        catch (InvalidOperationException) {}
+        catch (Win32Exception) {}
+        finally { p.Dispose(); }
+    }
+
+    Process StartWorker(string args) {
+        var info = new ProcessStartInfo(Path.Combine(runtime, "python.exe"), "-I -B -m worker " + args) {
             WorkingDirectory = runtime, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8,
             RedirectStandardError = true
         };
         info.EnvironmentVariables["PATH"] = runtime + ";" + Environment.SystemDirectory;
+        var process = Process.Start(info);
+        process.BeginErrorReadLine();
+        return process;
+    }
+
+    async Task Analyze(Job j) {
+        bool local = j.Profile.provider == "bundled";
+        if (local && (localWorker == null || localWorker.HasExited)) {
+            StopWorker(localWorker);
+            localWorker = StartWorker("--session");
+        }
+        var process = local ? localWorker : StartWorker("\"" + j.Source + "\" \"" + j.Output + "\" --settings");
         var decoder = new JavaScriptSerializer { MaxJsonLength = 128 * 1024 * 1024 };
-        using (var process = Process.Start(info)) {
-            j.Worker = process;
-            try {
-                process.BeginErrorReadLine();
-                var bytes = Encoding.UTF8.GetBytes(decoder.Serialize(j.Profile) + "\n");
-                process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
-                process.StandardInput.Close();
-                string line;
-                Update data = null;
-                while ((line = await process.StandardOutput.ReadLineAsync()) != null) {
-                    if (j.Cancelled) break;
-                    data = decoder.Deserialize<Update>(line);
-                    if (data.error != null) { j.Error = data.error; break; }
-                    if (data.cards != null) break;
-                    j.Status = (data.progress < 0 ? "分析中" : data.progress + "%") + "  ·  已生成 " + data.frames + " 条描述";
-                    if (Selected == j) {
-                        Get<TextBlock>("Hint").Text = j.Status;
-                        Get<ProgressBar>("Bar").IsIndeterminate = data.progress < 0;
-                        Get<ProgressBar>("Bar").Value = Math.Max(0,data.progress);
-                    }
-                }
-                await Task.Run(() => process.WaitForExit());
+        bool reusable = false;
+        j.Worker = process;
+        try {
+            string request = local ? decoder.Serialize(new {
+                source = j.Source, folder = j.Output, interval = j.Profile.interval
+            }) : decoder.Serialize(j.Profile);
+            var bytes = Encoding.UTF8.GetBytes(request + "\n");
+            process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+            process.StandardInput.BaseStream.Flush();
+            if (!local) process.StandardInput.Close();
+            string line, device = "";
+            while ((line = await process.StandardOutput.ReadLineAsync()) != null) {
                 if (j.Cancelled) return;
-                if (process.ExitCode != 0 || data == null || data.cards == null || data.cards.Length == 0)
+                var data = decoder.Deserialize<Update>(line);
+                if (data.error != null) {
+                    j.Error = data.error;
+                    reusable = local;
                     throw new InvalidDataException();
-                foreach (var f in data.cards) f.File = Path.Combine(j.Output, f.image);
-                j.Data = data;
-                j.Status = "已完成  ·  " + data.frames + " 条描述";
-            } finally {
-                j.Worker = null;
-                if (!process.HasExited) process.Kill();
+                }
+                if (!String.IsNullOrEmpty(data.backend)) device = data.backend;
+                if (data.cards != null && data.cards.Length > 0) {
+                    if (!local) {
+                        await Task.Run(() => process.WaitForExit());
+                        if (process.ExitCode != 0) throw new InvalidDataException();
+                    }
+                    foreach (var f in data.cards) f.File = Path.Combine(j.Output, f.image);
+                    j.Data = data;
+                    j.Status = "已完成  ·  " + data.frames + " 条描述";
+                    reusable = local;
+                    return;
+                }
+                j.Status = (data.progress < 0 ? "分析中" : data.progress + "%") + "  ·  已生成 " + data.frames + " 条描述";
+                if (Selected == j) {
+                    Get<TextBlock>("Hint").Text = j.Status + (device == "" ? "" : "\n" + device);
+                    Get<ProgressBar>("Bar").IsIndeterminate = data.progress < 0;
+                    Get<ProgressBar>("Bar").Value = Math.Max(0,data.progress);
+                }
+            }
+            throw new EndOfStreamException();
+        } finally {
+            j.Worker = null;
+            if (!reusable || j.Cancelled || closing) {
+                if (process == localWorker) localWorker = null;
+                StopWorker(process);
             }
         }
     }
@@ -282,7 +324,7 @@ partial class Desktop {
         }
         Get<TextBlock>("Info").Text = data.size + "   /   " + TimeSpan.FromSeconds(data.duration).ToString(@"hh\:mm\:ss");
         var summary = Get<TextBlock>("Summary");
-        summary.Text = data.summary;
+        summary.Text = data.summary + (String.IsNullOrEmpty(data.backend) ? "" : "    /    " + data.backend);
         summary.ToolTip = summary.Text;
         frames.ItemsSource = data.cards;
         frames.SelectedItem = data.cards.FirstOrDefault(f => !String.IsNullOrEmpty(f.labels)) ?? data.cards[0];

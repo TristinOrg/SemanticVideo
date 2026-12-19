@@ -276,7 +276,9 @@ def verify(archive, video, base):
         check=True,
         env=env,
     )
-    (result,) = (base / "results").iterdir()
+    result, repeated = (base / "results").iterdir()
+    if not (repeated / "Studio.html").exists():
+        raise ValueError("second local job failed")
     manifest = json.loads((result / "video.semantic.json").read_text(encoding="utf8"))
     run = manifest["analysis_runs"][0]
     if (
