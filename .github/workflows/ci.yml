@@ -19,13 +19,15 @@ jobs:
       - name: Set up Python
         run: uv python install 3.12
       - name: Install dependencies
-        run: uv sync --all-groups --locked
+        run: uv sync --all-groups --locked --extra agent --extra interchange
       - name: Lint
         run: uv run ruff check .
       - name: Check formatting
         run: uv run ruff format --check .
       - name: Type check
         run: uv run mypy src tests
+      - name: Install media tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Test
         run: uv run pytest
       - name: Build
