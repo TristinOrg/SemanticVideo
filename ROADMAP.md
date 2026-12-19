@@ -24,23 +24,27 @@ not compromise the provider-neutral schema foundation.
   keyframe artifacts, time-aligned moments, summary hierarchy, explicit field/range
   coverage, focused enrichment, and rebuildable semantic text retrieval.
 
-## Available on main
+## Released foundation
 
-See the [workflow guide](docs/workflows.md) for local analysis, SQLite
-checkpoints, optional OCR and multimodal search, read-only MCP, browser review,
-multi-source stories and timeline exchange. These features ship in v0.4.0.
-The portable manifest remains at schema 0.3.0.
+v0.4.0 added local workflows, a searchable catalog, editing interchange and offline Studio. v0.5.0 connected Windows Desktop to the SDK, bundled one Qwen3.5-0.8B model and introduced shot-aware interval analysis, local subtitles, optional remote transcription and draft timelines. The portable schema remains 0.3.0.
 
-## Validation after v0.4.0
+## Completed on main since v0.5.0
 
-[Recorded results](benchmarks/README.md) cover five short independent videos,
-indexed and visual retrieval smoke tests, a Windows GPU and local model adapters.
-The next evaluation needs longer multi-shot productions, varied lighting,
-independent reference annotations, platform-specific editing applications
-and larger multilingual libraries.
+These are source changes. They require a checkout or a subsequent release. The existing v0.5.0 download is unchanged.
 
-## Future exploration
+| Stage | Outcome | Acceptance check |
+| --- | --- | --- |
+| 1. Observation reliability | Preserve absent, empty and malformed fields across cache reads. Filter ambiguous OCR and unsupported place hints. | Compare a known overlay with footage containing no legible labels. Inspect field coverage after a cache hit. |
+| 2. Long inputs | Stream downscaled motion samples, reuse source digests and batch nearby video and audio windows. | Verify 60 evidence timestamps and JPEG digests across both SDKs and repeat runs. |
+| 3. Desktop continuity | Recover local history independently of the active queue. Search file names, scene details and subtitles. | Reopen reports without inference. Skip damaged entries and reject external preview paths. |
+| 4. Cross-video retrieval | Combine textual, time and field filters in JSONL, SQLite and question answering. Return source and evidence references. | Find the same scene across indexes and follow its evidence to a timestamp. |
+| 5. Human correction | Edit scene fields and speech, preserve review history and undo across sessions. Hide outdated derivatives from new searches. | Save from Studio, reload in the SDK and restore the prior observation. |
+| 6. Edit delivery | Prefer approved shots, block rejected sources, protect sampled frames and validate timelines. | Render with the Windows codec fallback, check clip bounds and round-trip OTIO. |
+| 7. Offline controls | Bypass cache per profile and generate restricted share copies with an explicit text policy. | Verify no-cache repeats and reject extra metadata in share validation. |
+| 8. End-to-end validation | Exercise the Windows UI, browser, SDK, catalog and rendering with real and synthetic fixtures. | See [measurements and limitations](benchmarks/README.md#checkout-compared-with-the-v050-runtime) and the [workflow guide](docs/workflows.md). |
 
-Consent-aware identity linking, GPS fusion, landmark recognition, richer
-audio-event classification, rights policies and embedded metadata remain future ideas,
-not current commitments.
+## Scope boundary
+
+The workflow ends with a verified, reviewable edit and a deliberate sharing choice. Keep automatic analysis local by default. No second bundled model, biometric identity registry, hosted account system or full timeline editor is planned for this cycle. Real names, landmarks and actions require evidence. Matching labels across time does not prove identity.
+
+Further changes should address observed failures. Useful evidence includes independent multilingual annotations, longer productions with challenging light or camera motion, and actual imports into target editors. Current automated interchange checks cover file structure and timing, not the behavior of every editing application.

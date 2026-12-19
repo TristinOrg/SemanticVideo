@@ -8,6 +8,10 @@ SemanticVideo stores timed descriptions, speech, quality signals and evidence in
 a portable JSON file next to each video. Reuse the same observations from Python,
 a terminal, an MCP client or an offline browser.
 
+## On main since v0.5.0
+
+Search saved Windows tasks, filter across videos, correct scenes and transcripts in Studio and share a restricted timing report. New source changes also reduce repeated decoding and enforce human decisions during export. See the [eight completed stages](ROADMAP.md), [review and sharing commands](docs/workflows.md#review-correct-and-share-on-main) and [measured results](benchmarks/README.md#checkout-compared-with-the-v050-runtime). The release links below still point to the original v0.5.0 build.
+
 ## Windows Desktop
 
 [Download Windows x64](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.5.0/SemanticVideo-0.5.0-windows-x64.zip) · [Desktop guide in Chinese](desktop/README.md)

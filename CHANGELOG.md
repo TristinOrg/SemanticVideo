@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Stream motion analysis and batch eligible audio and video intervals.
+- Distinguish missing, empty and malformed observations in cached results.
+- Restore local desktop history, search fields across videos and edit reviewed JSON.
+- Respect manual decisions in rough cuts and support Windows OpenH264 fallback.
+- Add per-profile cache bypass and restricted JSON and HTML sharing.
+
 ## 0.5.0 - 2026-12-20
 
 - Run Windows Desktop and the SDK through one analysis pipeline.

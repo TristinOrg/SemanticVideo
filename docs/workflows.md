@@ -153,3 +153,55 @@ uv run semanticvideo undo-review clip.semantic.json
 - `--music` measures a steady pulse in the first two minutes. It does not mix or copy music into the export. Use `--bpm` when a track is ambiguous. Omit story cues to select up to five ranked highlights by source diversity, role and continuity.
 - Studio supports local JSON switching and undo before export. `undo-review` restores the last recorded annotation status in a saved file. Keep original sidecars for full version history.
 - Small vision models can miscount objects. The Moondream adapter passes the center frame only and limits evidence to that instant. Check machine claims before publishing.
+
+## Review, correct and share on main
+
+Use a source checkout for these changes. The published v0.5.0 binaries predate them. Use disposable indexes and keep the original video and evidence beside the private working copy. From the repository root, try the example first.
+
+```sh
+uv run semanticvideo studio examples/japan-trip/GX010231.semantic.json -o review.html
+```
+
+In Studio, open the source video for playback. Select a scene or speech annotation and choose **Edit fields**. Enter one label per line. **Apply correction** records a manual decision. **Save reviewed JSON** writes a separate download. Place it with the original sidecar to keep relative frame paths valid. **Open JSON** and **Undo review** can reverse the last active decision even after reopening. Editing speech clears obsolete word alignments. Studio pages long result lists in groups of 80.
+
+On Windows, **历史记录** reads each desktop task's local `video.semantic.json`. It skips corrupt files, files over 64 MiB and unsafe preview paths. A downloaded review copy stays separate. The desktop history box searches words in local results. Use Studio or the SDK for field filters.
+
+### Index only the working copies
+
+```sh
+uv run semanticvideo library catalog.sqlite reviewed.semantic.json
+uv run semanticvideo search catalog.sqlite "kind:scene tag:night after:40 before:50"
+uv run semanticvideo search catalog.sqlite 'subject:"silver car" before:30'
+uv run semanticvideo search catalog.sqlite "主体:汽车 动作:行驶"
+uv run semanticvideo ask reviewed.semantic.json "When does Shibuya appear?"
+```
+
+Rebuild older indexes for field support. Re-ingest the edited manifest after each change. Each catalog keeps a single revision per document ID. Mixing original and reviewed versions of the same document replaces one with the other. Text filters include `subject`, `object`, `action`, `ocr`, `speech`, `environment`, `shot_type`, `camera_movement`, `location_hint`, `editorial_role`, `tag`, `status`, `kind` and `video` (file name). Times are in seconds. An interval matches if it overlaps the half-open query range. Search is lexical. A matching interval indicates where to look. A frame timestamp gives the actual sample time when available.
+
+### Correct and regenerate
+
+The CLI also accepts a UTF-8 JSON patch. For the example scene, save this as `fix.json`.
+
+```json
+{"summary":"Pedestrians crossing at night","subjects":["pedestrians"],"visible_text":[]}
+```
+
+```sh
+uv run semanticvideo correct reviewed.semantic.json annotation.scene.23 fix.json
+uv run semanticvideo plan reviewed.semantic.json --target-duration 6
+uv run semanticvideo undo-review reviewed.semantic.json
+```
+
+The three commands modify the working sidecar. Undo restores the review, not a previous plan. Rebuild the plan and indexes after review changes. Old machine summaries, mentions and highlights affected by scene changes remain available for audit and are excluded from regenerated search results. A rejected linked scene or editorial annotation blocks reuse of that shot even in an older plan. Approvals retain duration and usability constraints. FCPXML rounds cuts inward to frame boundaries. Automatic H.264 rendering tries OpenH264 if the installed FFmpeg lacks libx264. An explicit encoder choice disables fallback.
+
+### Share a restricted copy
+
+```sh
+uv run semanticvideo share reviewed.semantic.json -o timings.json
+uv run semanticvideo share timings.json --check
+uv run semanticvideo share reviewed.semantic.json --reviewed-text -o preview.html
+```
+
+By default the projection keeps technical dimensions, duration, segment timing and quality metrics. It replaces identifiers and excludes the media path, frame references, source checksums, descriptive text, transcripts, location, run history, private extensions and edit plans. JSON validation checks that the parsed document contains only allowed fields. With `--reviewed-text`, human-reviewed and human-authored scene summaries can be included. Use the same flag when checking such a JSON. Read the text before sharing. Names and other sensitive details can still appear inside approved sentences.
+
+Only share the new file. The original report and **Save reviewed JSON** preserve private information and review history. Desktop cache bypass is per profile and leaves existing cache data intact. Output folders still contain reports and JPEGs. See [desktop settings](../desktop/README.md) for local retention and audio upload controls.
