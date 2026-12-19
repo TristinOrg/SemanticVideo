@@ -7,10 +7,11 @@ import tempfile
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from fractions import Fraction
 from pathlib import Path
 from typing import cast
 
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 
 from semanticvideo import __version__
 from semanticvideo.analysis.cache import ShotCache
@@ -125,12 +126,29 @@ def analyze_video(
         timeout_seconds=timeout_seconds,
     )
     media = _select_media_fields(inspected, set(include))
-    boundaries = detect_shot_boundaries(
-        media_path,
-        executable=ffmpeg_executable,
-        threshold=scene_threshold,
-        timeout_seconds=timeout_seconds,
-    )
+    checkpoints = ShotCache(cache_path, media_path) if cache_path else None
+
+    def detect(threshold: float) -> tuple[Fraction, ...]:
+        def run() -> tuple[Fraction, ...]:
+            return detect_shot_boundaries(
+                media_path,
+                executable=ffmpeg_executable,
+                threshold=threshold,
+                timeout_seconds=timeout_seconds,
+            )
+
+        return (
+            checkpoints.stage(
+                "cuts",
+                [ffmpeg_executable, threshold],
+                TypeAdapter(tuple[Fraction, ...]),
+                run,
+            )
+            if checkpoints
+            else run()
+        )
+
+    boundaries = detect(scene_threshold)
     ranges = build_shot_ranges(
         media.duration,
         boundaries,
@@ -153,12 +171,7 @@ def analyze_video(
         for i, time_range in enumerate(ranges, 1)
     }
     if dynamic_frames:
-        changes = detect_shot_boundaries(
-            media_path,
-            executable=ffmpeg_executable,
-            threshold=scene_threshold / 3,
-            timeout_seconds=timeout_seconds,
-        )
+        changes = detect(scene_threshold / 3)
         layout = {
             key: (span, change_samples(span, times, changes))
             for key, (span, times) in layout.items()
@@ -173,7 +186,7 @@ def analyze_video(
     engine = Engine(
         describer,
         language,
-        ShotCache(cache_path, media_path) if cache_path else None,
+        checkpoints,
         max_requests,
     )
     observations: list[_ShotObservation] = []
@@ -201,6 +214,20 @@ def analyze_video(
                 analyze_representative_frames(frame_tuple),
             )
 
+        def frame_bytes(t: RationalTime) -> bytes:
+            from base64 import b64encode
+
+            target = temporary_directory / "decoded.jpg"
+            target.unlink(missing_ok=True)
+            extract_frame(
+                media_path,
+                t,
+                target,
+                executable=ffmpeg_executable,
+                timeout_seconds=timeout_seconds,
+            )
+            return b64encode(target.read_bytes())
+
         pending = []
         for index, time_range in enumerate(ranges, start=1):
             shot_id = f"shot.{index:04d}"
@@ -216,6 +243,17 @@ def analyze_video(
                         frame = original
                     elif original.resolve() != frame.resolve():
                         copyfile(original, frame)
+                elif checkpoints:
+                    from base64 import b64decode
+                    from functools import partial
+
+                    encoded = checkpoints.stage(
+                        "frame",
+                        [ffmpeg_executable, timestamp.model_dump()],
+                        TypeAdapter(bytes),
+                        partial(frame_bytes, timestamp),
+                    )
+                    frame.write_bytes(b64decode(encoded, validate=True))
                 else:
                     extract_frame(
                         media_path,
@@ -251,14 +289,33 @@ def analyze_video(
                 observations.append(pending.pop(0).result())
         observations.extend(job.result() for job in pending)
         if transcriber is not None:
-            audio_file = temporary_directory / "transcription.mp3"
-            extract_audio(
-                media_path,
-                audio_file,
-                executable=ffmpeg_executable,
-                timeout_seconds=timeout_seconds,
+
+            def transcribe(provider: Transcriber = transcriber) -> TranscriptResult:
+                audio_file = temporary_directory / "transcription.mp3"
+                extract_audio(
+                    media_path,
+                    audio_file,
+                    executable=ffmpeg_executable,
+                    timeout_seconds=timeout_seconds,
+                )
+                return provider.transcribe(audio_file)
+
+            transcript_result = (
+                checkpoints.stage(
+                    "transcript",
+                    [
+                        ffmpeg_executable,
+                        transcriber.name,
+                        transcriber.version,
+                        transcriber.provider,
+                        transcriber.model,
+                    ],
+                    TypeAdapter(TranscriptResult),
+                    transcribe,
+                )
+                if checkpoints
+                else transcribe()
             )
-            transcript_result = transcriber.transcribe(audio_file)
 
     relations = _infer_relations(observations)
     duplicate_groups = _duplicate_groups(relations)
@@ -285,14 +342,29 @@ def analyze_video(
     audio_levels: dict[str, AudioLevels] = {}
     if any(isinstance(stream, AudioStream) for stream in inspected.streams):
         try:
-            audio_levels = {
-                item.shot_id: measure_audio_levels(
-                    media_path,
-                    item.time_range,
-                    executable=ffmpeg_executable,
-                    timeout_seconds=timeout_seconds,
+
+            def levels_for(span: TimeRange) -> AudioLevels:
+                def run() -> AudioLevels:
+                    return measure_audio_levels(
+                        media_path,
+                        span,
+                        executable=ffmpeg_executable,
+                        timeout_seconds=timeout_seconds,
+                    )
+
+                return (
+                    checkpoints.stage(
+                        "levels",
+                        [ffmpeg_executable, span.model_dump()],
+                        TypeAdapter(AudioLevels),
+                        run,
+                    )
+                    if checkpoints
+                    else run()
                 )
-                for item in observations
+
+            audio_levels = {
+                item.shot_id: levels_for(item.time_range) for item in observations
             }
             audio_capability = CapabilityReport(
                 name="audio_levels", status=CapabilityStatus.COMPLETE

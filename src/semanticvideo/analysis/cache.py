@@ -3,8 +3,11 @@
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
+
+from pydantic import TypeAdapter
 
 from semanticvideo import __version__
 from semanticvideo.analysis.types import ShotDescriber, ShotDescription
@@ -22,6 +25,33 @@ class ShotCache:
                 "CREATE TABLE IF NOT EXISTS shots "
                 "(key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
             )
+
+    def stage[T](
+        self,
+        stage: str,
+        settings: object,
+        codec: TypeAdapter[T],
+        compute: Callable[[], T],
+    ) -> T:
+        key = hashlib.sha256(
+            json.dumps(
+                [__version__, self.source, stage, settings], sort_keys=True
+            ).encode()
+        ).hexdigest()
+        with closing(sqlite3.connect(self.path)) as db:
+            row = db.execute("SELECT payload FROM shots WHERE key=?", (key,)).fetchone()
+        if row:
+            try:
+                return codec.validate_json(row[0])
+            except ValueError:
+                pass
+        value = compute()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO shots VALUES (?,?)",
+                (key, codec.dump_json(value)),
+            )
+        return value
 
     def key(
         self,

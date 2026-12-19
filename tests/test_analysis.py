@@ -426,3 +426,36 @@ def test_change_sampling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     )
     doc = pipeline.analyze_video(source, describer=StubDescriber(), dynamic_frames=True)
     assert 1 in [t.fraction for t in doc.segments[0].representative_times]
+
+
+def test_warm_cache_skips_decode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "a.mp4"
+    source.write_bytes(b"clip")
+    configure_pipeline(monkeypatch, source)
+    monkeypatch.setattr(
+        pipeline, "extract_audio", lambda *args, **kw: args[1].write_bytes(b"mp3")
+    )
+
+    def run() -> None:
+        pipeline.analyze_video(
+            source,
+            cache_path=tmp_path / "db",
+            describer=StubDescriber(),
+            transcriber=StubTranscriber(),
+        )
+
+    run()
+
+    def fail(*a: object, **kw: object) -> None:
+        raise AssertionError("redundant decoding")
+
+    for name in (
+        "detect_shot_boundaries",
+        "extract_frame",
+        "measure_audio_levels",
+        "extract_audio",
+    ):
+        monkeypatch.setattr(pipeline, name, fail)
+    run()
