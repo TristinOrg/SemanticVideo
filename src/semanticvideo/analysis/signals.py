@@ -250,3 +250,31 @@ def _unit(value: float) -> float:
 
 def _time(value: Fraction) -> RationalTime:
     return RationalTime(value=value.numerator, rate=value.denominator)
+
+
+def best_range(
+    shot: TimeRange, times: tuple[RationalTime, ...], scores: tuple[float, ...]
+) -> TimeRange:
+    """Bound the strongest consecutive run by neighboring sample midpoints."""
+    if len(scores) < 2 or len(times) != len(scores):
+        return recommended_range(shot)
+    cutoff = max(0.25, max(scores) * 0.55)
+    runs = []
+    start = 0
+    for i, score in enumerate((*scores, -1.0)):
+        if score < cutoff:
+            if start < i:
+                runs.append((sum(scores[start:i]), start, i))
+            start = i + 1
+    if not runs:
+        return recommended_range(shot)
+    _, left, right = max(runs, key=lambda r: r[0])
+    if left == 0 and right == len(scores):
+        return recommended_range(shot)
+
+    def middle(i: int) -> Fraction:
+        return (times[i - 1].fraction + times[i].fraction) / 2
+
+    a = middle(left) if left else shot.start_fraction
+    b = middle(right) if right < len(times) else shot.end_fraction
+    return TimeRange(start=_time(a), duration=_time(b - a))

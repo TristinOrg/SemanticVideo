@@ -30,9 +30,9 @@ from semanticvideo.analysis.shots import (
 from semanticvideo.analysis.signals import (
     AudioLevels,
     analyze_representative_frames,
+    best_range,
     location_from_metadata,
     measure_audio_levels,
-    recommended_range,
 )
 from semanticvideo.analysis.summaries import _moments, _speech_annotations, _summaries
 from semanticvideo.analysis.transcription import (
@@ -375,7 +375,11 @@ def analyze_video(
                     quality_score=item.frame_signals.quality_score,
                     interest_score=interest,
                     usable=usable,
-                    recommended_range=recommended_range(item.time_range),
+                    recommended_range=best_range(
+                        item.time_range,
+                        item.representative_times,
+                        item.frame_signals.frame_quality,
+                    ),
                     editorial_role=item.description.editorial_role,
                     duplicate_group=duplicate_groups.get(item.shot_id),
                     reasons=(

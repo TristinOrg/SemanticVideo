@@ -37,3 +37,16 @@ def test_ocr(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda *a, **kw: subprocess.CompletedProcess([], 0, b"Tokyo\n"),
     )
     assert defaults().execute(Path("frame"), ("ocr",))["ocr"] == "Tokyo"
+
+
+def test_best_range() -> None:
+    from semanticvideo.analysis.signals import best_range
+    from semanticvideo.schema import RationalTime, TimeRange
+
+    def t(i: int) -> RationalTime:
+        return RationalTime(value=i, rate=1)
+
+    result = best_range(
+        TimeRange(start=t(0), duration=t(8)), (t(2), t(4), t(6)), (0.1, 0.9, 0.1)
+    )
+    assert result.start == t(3) and result.duration == t(2)
