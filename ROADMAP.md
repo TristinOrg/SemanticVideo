@@ -24,22 +24,27 @@ not compromise the provider-neutral schema foundation.
   keyframe artifacts, time-aligned moments, summary hierarchy, explicit field/range
   coverage, focused enrichment, and rebuildable semantic text retrieval.
 
-## Next milestones
+## Available on main
 
-1. **Embedding retrieval:** image/text embeddings behind a replaceable local index.
-2. **High-recall understanding:** OCR, audio events, orientation intervals, dynamic
-   sampling triggers, and calibrated semantic completeness evaluation.
-3. **Editorial interchange:** OpenTimelineIO export and import for NLE handoff.
-4. **Story planning:** multi-source selection, chapters, narrative beats, music and
-   transcript-aware pacing, and configurable editorial policies.
-5. **Human review UI:** inspect evidence, correct semantic claims, lock clips, and
-   compare generated plans before rendering.
-6. **Performance:** incremental caches, parallel extraction, hardware encoding, and
-   proxy workflows for long or high-resolution projects.
+See the [workflow guide](docs/workflows.md) for local analysis, SQLite
+checkpoints, optional OCR and multimodal search, read-only MCP, browser review,
+multi-source stories and timeline exchange. These features are pre-release.
+The portable manifest remains at schema 0.3.0.
+
+## Next validation priorities
+
+1. Measure event recall on manually labeled long takes, low-light footage and
+   fast motion. Compare against fixed sampling under the same frame budget.
+2. Benchmark retrieval latency and memory on large libraries. Compare hybrid
+   search with keyword-only search using multilingual judgments.
+3. Test optional model setups, Tesseract language packs, hardware encoders
+   and exported timelines on supported platforms and actual editing stations.
+4. Add semantic scene grouping beyond fixed-size chapters and improve
+   story selection with continuity, pacing and explicit review constraints.
+5. Expand the focused analyzer graph to cover more stages of full analysis.
 
 ## Future exploration
 
-OCR, face and speaker identity, GPS fusion, landmark recognition, richer audio-event
-classification, rights policies, content credentials, professional editor
-integrations, an MCP server, and embedded container metadata remain future ideas,
+Consent-aware identity linking, GPS fusion, landmark recognition, richer
+audio-event classification, rights policies and embedded metadata remain future ideas,
 not current commitments.

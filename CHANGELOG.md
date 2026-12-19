@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Check source identity, merge coverage and resume per-stage analysis.
+- Search local libraries, inspect timed evidence and review in offline Studio.
+- Add local providers, optional vector retrieval, MCP and timeline exchange.
+- Support multi-source stories, paced cuts, proxy output and typed migration.
+- New agent tasks bind response templates to media and frame checksums.
+  Regenerate older unbound bundles before using the CLI import path.
+- Package and document schema versions remain unchanged until release.
+
 ## 0.3.0 - 2026-08-12
 
 ### Added

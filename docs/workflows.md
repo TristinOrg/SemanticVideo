@@ -39,6 +39,11 @@ uv run semanticvideo gaps walk.semantic.json --field moments.actions --start 3 -
 uv run semanticvideo focus walk.semantic.json --start 3 --duration 4 --count 5 --ocr eng+jpn
 ```
 
+Use `--rpm 30` to space visual requests. With `--request-cost 0.02 --budget 1`
+the engine reserves an estimated 0.02 units per uncached description and stops
+before exceeding 1 unit. Model usage, retries and audio charges can differ.
+Inspect `analysis_runs[].parameters` in a completed manifest for the estimate.
+
 Dynamic sampling adds a sensitive scene pass and retains the nine-frame budget.
 Use it separately from the agent bundle workflow. The focus command reports
 selected observations on stdout. Omit `--ocr` for quality alone. OCR needs the
@@ -94,12 +99,16 @@ to inspect the proposed beats.
 
 ```sh
 uv run semanticvideo duplicates a.mp4 b.mp4
+uv run semanticvideo duplicates --frames a.semantic.json b.semantic.json
+uv run semanticvideo tracks a.semantic.json b.semantic.json
 uv run semanticvideo relink clip.semantic.json moved/clip.mp4
 uv run semanticvideo migrate legacy.semantic.json -o upgraded.semantic.json
 uv run semanticvideo review clip.semantic.json annotation.scene.0001 approve --note "Checked against source"
 ```
 
-Duplicate checking compares exact bytes. Relinking requires the original checksum.
+Duplicate checking compares exact bytes. With `--frames` it reports similar
+average hashes of verified frames for manual review. Simple images can collide.
+Tracks follow explicit entity references within each document. Relinking requires the original checksum.
 Migration accepts compatible 0.1–0.3 documents and preserves legacy descriptions.
 Review, plan, relink, OTIO import and enrich can update the selected sidecar.
 Reanalysis writes a fresh document. Keep manual edits in a separate version.
