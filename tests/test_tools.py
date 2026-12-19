@@ -23,3 +23,10 @@ def test_review(tmp_path: Path) -> None:
     doc = SemanticVideoDocument.model_validate_json(dest.read_bytes())
     history = doc.extensions["org.semanticvideo.reviews"]
     assert isinstance(history, list) and len(history) == 2
+
+
+def test_tracks() -> None:
+    from semanticvideo.library import tracks
+
+    result = tracks([SemanticVideoDocument.model_validate_json(example.read_bytes())])
+    assert result and all(row.time_range for group in result.values() for row in group)

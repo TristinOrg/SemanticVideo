@@ -62,3 +62,42 @@ def duplicates(paths: list[Path]) -> list[list[str]]:
     for path in sorted({p.resolve() for p in paths}):
         groups.setdefault(fingerprint(path), []).append(str(path))
     return [group for group in groups.values() if len(group) > 1]
+
+
+def tracks(documents: list[SemanticVideoDocument]) -> dict[str, list[SearchRecord]]:
+    """Follow explicitly linked identities, scoped by document to avoid collisions."""
+    from semanticvideo.schema import (
+        EventAnnotation,
+        LocationAnnotation,
+        SpeechAnnotation,
+        SubjectAnnotation,
+    )
+
+    result: dict[str, list[SearchRecord]] = {}
+    for doc in documents:
+        labels = {e.id: e.label for e in doc.entities}
+        for a in doc.annotations:
+            if a.status == "rejected":
+                continue
+            ids: tuple[str | None, ...] = ()
+            if isinstance(a, SubjectAnnotation | LocationAnnotation):
+                ids = (a.value.entity_id,)
+            if isinstance(a, EventAnnotation):
+                ids = a.value.participant_entity_ids
+            if isinstance(a, SpeechAnnotation):
+                ids = (a.value.speaker_entity_id,)
+            for key in ids:
+                if key:
+                    result.setdefault(f"{doc.document_id}/{key}", []).append(
+                        SearchRecord(
+                            document_id=doc.document_id,
+                            media_uri=doc.media.uri,
+                            source_id=a.id,
+                            kind=a.kind,
+                            text=labels[key] or key,
+                            time_range=a.time_range,
+                        )
+                    )
+    for group in result.values():
+        group.sort(key=lambda r: r.time_range.start_fraction if r.time_range else 0)
+    return result
