@@ -114,3 +114,39 @@ Run `python benchmarks/desktop_session.py <runtime> <video.mp4> <new-directory> 
 - At the same six-frame budget the parking clip yielded subjects in three windows versus one with fixed starts. The 45.9 s image shows a car and bicycle, both present in the subject list. The person is missed. Label groups do not establish physical identity.
 - Car footage at 16.5 s showed the silver and red cars described. OCR also returned an unsupported number and a generic plate label in two windows. Verify text and inferred motion against the source.
 - A separate six-second composite from bottle and car footage used an artificial TEST42 overlay, sine tone and SRT cue. The pipeline located the cut at 3.04 s, read both overlays, measured audio and imported the cue. FCPXML was skipped for the variable-rate composite. Remote transcription was tested with a loopback fixture only.
+
+## Checkout compared with the v0.5.0 runtime
+
+### Interval analysis without a vision model
+
+On Windows x64, the same Python runtime and bundled FFmpeg were used for both SDKs. We looped the real Intel bottle clip for 120 seconds, resized it to 320 × 180 at 12 fps and added a synthetic 600 Hz tone. This tests decoder and cache overhead. It does not measure Qwen inference or natural audio classification.
+
+```powershell
+ffmpeg -stream_loop -1 -i media/bottle-detection.mp4 -f lavfi -i sine=frequency=600:sample_rate=16000 -t 120 -vf scale=320:180,fps=12 -c:v mpeg4 -q:v 4 -c:a aac loop.mp4
+python benchmarks/compare_interval.py C:\SemanticVideo\runtime loop.mp4
+```
+
+Three paired runs with alternating order, each with a fresh SQLite cache and one repeat. Times include analysis and evidence writes. Verification runs outside the timer. Cold means an empty analysis cache, not an empty OS disk cache.
+
+| SDK | First pass, seconds | Median | Cached median | FFmpeg processes, first / cached |
+| --- | --- | ---: | ---: | ---: |
+| v0.5.0 | 16.859, 23.484, 23.703 | 23.484 | 1.261 | 123 / 1 |
+| Checkout | 5.668, 5.769, 6.770 | 5.769 | 0.647 | 17 / 0 |
+
+Every run produced 60 identical timestamp and JPEG checksum pairs. FFprobe runs are excluded from the process counts. Automatic frame batching applies only to nearby, aligned, low-resolution constant-rate samples. Compressed audio peak measurements may vary slightly with decoder seek position.
+
+### Qwen desktop worker
+
+Each original Intel clip ran through a fresh worker using the v0.5.0 runtime, then through its copy with checkout code, on an RTX 4070 Laptop GPU. Each worker immediately repeated its own job once. The two workers had separate analysis caches. Results below include startup and export. Workstation load varied considerably during these single trials.
+
+| Source | Interval | Frames | Release first | Checkout first | Checkout repeat |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| bottle-detection | 2 s | 20 | 21.99 s | 19.55 s | 0.46 s |
+| car-detection | 5 s | 6 | 48.96 s | 39.01 s | 0.19 s |
+| person-bicycle-car-detection | 10 s | 6 | 9.70 s | 20.73 s | 0.97 s |
+
+The last clip regressed in wall time. These figures do not establish faster model inference. All 32 evidence files matched across implementations. All repeats hit every visual cache entry. Re-imported OTIO clip counts matched the JSON plans.
+
+The original car clip generated two unsupported OCR labels, a two-digit number and a generic name for a license plate. Both were suppressed. A separate two-second bottle excerpt with a synthetic TEST42 overlay and an SRT cue retained both the overlay and the caption on two uncached jobs with one model load. Short real numbers can also be suppressed. This small comparison cannot establish OCR accuracy.
+
+A catalog built from these three sidecars returned the car frame at 5.9 s for `video:car-detection 主体:汽车 after:4 before:7 kind:scene`. We corrected its summary, regenerated a six-second plan and rendered 6.02 s of MP4 with the bundled FFmpeg. We also verified that the restricted share omitted the corrected text by default.
