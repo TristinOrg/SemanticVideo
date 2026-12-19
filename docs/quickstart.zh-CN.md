@@ -6,7 +6,7 @@
 
 登录 GitHub，在 [Windows Desktop 构建页](https://github.com/TristinOrg/SemanticVideo/actions/workflows/desktop.yml) 打开成功的构建，下载 Artifacts 中的 SemanticVideo-Desktop-windows-x64。完整解压外层和内层 ZIP，保留 runtime 文件夹，双击 **SemanticVideo.exe**。
 
-拖入一段或多段本地视频即开始分析。程序自带解码器、Python 和模型，首次启动可断网。点击缩略图查看时间点与检测框，点击「所有结果」找回历史任务。配置较低的电脑可以在「模型设置」中选择 OpenAI、兼容接口或另一台电脑上的 Ollama。发送采样画面前需确认，每段默认最多 12 帧。支持的目标和限制见[桌面版说明](../desktop/README.md)。
+拖入一段或多段本地视频即开始分析。程序自带解码器、Python 和模型，首次启动可断网。点击缩略图查看时间点与检测框，点击「所有结果」找回历史任务。配置较低的电脑可以在「模型设置」中选择 OpenAI、Claude、Gemini、兼容接口或另一台电脑上的 Ollama。打开模型下拉框获取列表，用「测试连接」验证图片识别。保存后会加密记录配置并在下次启动恢复。发送采样画面前需确认，每段默认最多 12 帧。支持的目标和限制见[桌面版说明](../desktop/README.md)。
 
 ## v0.4.0 便携工具包
 
