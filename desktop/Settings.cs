@@ -129,11 +129,14 @@ partial class Desktop {
             list.IsEnabled = test.IsEnabled = true;
             model.ItemsSource = null;
         };
-        url.TextChanged += delegate { key.Clear(); reset(); };
+        var speech = (CheckBox)dialog.FindName("Speech");
+        url.TextChanged += delegate { speech.IsChecked = false; key.Clear(); reset(); };
         key.PasswordChanged += delegate { reset(); };
         protocol.SelectionChanged += delegate {
             int n = protocol.SelectedIndex;
             if (n < 0) return;
+            speech.Visibility = (n == 0 || n == 1 || n == 3) ? Visibility.Visible : Visibility.Collapsed;
+            speech.IsChecked = false;
             url.IsReadOnly = n == 0;
             help.Text = "程序自动追加 " + Routes[n] + "。请仅填写可信服务的基础地址。";
             if (!loading) {
@@ -162,7 +165,7 @@ partial class Desktop {
                 status.Text = "每段采样帧数须为 1 到 60。"; return null;
             }
             return new Provider { provider = Kinds[n], title = title.Text.Trim(), model = model.Text.Trim(),
-                key = key.Password.Trim(), url = address, limit = count };
+                key = key.Password.Trim(), url = address, speech = speech.IsChecked == true, limit = count };
         };
         Func<bool,Task> query = async testing => {
             status.Foreground = Brushes.SandyBrown;
@@ -217,6 +220,7 @@ partial class Desktop {
                 url.Text = p.url;
                 key.Password = p.key;
                 model.Text = p.model;
+                speech.IsChecked = p.speech;
                 limit.Text = p.limit.ToString();
             }
             loading = false;

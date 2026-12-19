@@ -56,10 +56,10 @@ def endpoint(config):
     return parsed
 
 
-def request(config, path, payload=None):
+def request(config, path, payload=None, content_type="application/json"):
     parsed = endpoint(config)
     kind = config["provider"]
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": content_type}
     key = config["key"]
     if kind == "anthropic":
         headers["anthropic-version"] = "2023-06-01"
@@ -81,7 +81,11 @@ def request(config, path, payload=None):
         conn.request(
             "POST" if payload else "GET",
             parsed.path + path,
-            json.dumps(payload) if payload else None,
+            payload
+            if isinstance(payload, bytes)
+            else json.dumps(payload)
+            if payload
+            else None,
             headers,
         )
         response = conn.getresponse()
@@ -223,6 +227,72 @@ def models(config):
     if not result:
         raise ProviderError("服务未列出模型。可手动填写模型 ID")
     return sorted(result)[:3000]
+
+
+class SpeechEndpoint:
+    """Explicit opt-in only. The source name never goes into a multipart body."""
+
+    name = "semanticvideo-audio"
+    model = "whisper-1"
+    version = "1"
+    skip_missing_audio = True
+
+    def __init__(self, config):
+        import hashlib
+
+        from semanticvideo.schema import AnnotationStatus, ProvenanceSource
+
+        self.provider = config["provider"]
+        if self.provider not in {"openai", "compatible", "responses"}:
+            raise ProviderError("此协议不支持音频转写")
+        self.status = AnnotationStatus.MACHINE_GENERATED
+        self.source = ProvenanceSource.REMOTE_MODEL
+        self.config = config
+        self.cache_namespace = hashlib.sha256(config["url"].encode()).hexdigest()
+
+    def transcribe(self, path):
+        import secrets
+
+        from semanticvideo.analysis.transcription import (
+            TranscriptResult,
+            TranscriptSegmentResult,
+        )
+
+        if path.stat().st_size > 24000000:
+            raise ProviderError("音频超过 24 MB。请提供同名字幕或关闭转写")
+        boundary = secrets.token_hex(24)
+        body = b""
+        for key, value in {
+            "model": self.model,
+            "response_format": "verbose_json",
+        }.items():
+            body += f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n'.encode()
+            + path.read_bytes()
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        data = request(
+            self.config,
+            "/audio/transcriptions",
+            body,
+            "multipart/form-data; boundary=" + boundary,
+        )
+        try:
+            return TranscriptResult(
+                language=data.get("language") or "und",
+                segments=tuple(
+                    TranscriptSegmentResult(
+                        text=s["text"].strip(),
+                        start_seconds=s["start"],
+                        end_seconds=s["end"],
+                    )
+                    for s in data["segments"]
+                    if s["text"].strip()
+                ),
+            )
+        except (AttributeError, KeyError, ValueError, TypeError) as exc:
+            raise ProviderError("转写服务没有返回有效时间段") from exc
 
 
 def probe(config, action):

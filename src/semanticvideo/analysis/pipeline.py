@@ -399,7 +399,10 @@ def analyze_video(
             observations.append(job.result())
             if progress:
                 progress(len(observations), len(ranges))
-        if transcriber is not None:
+        if transcriber is not None and (
+            not getattr(transcriber, "skip_missing_audio", False)
+            or any(isinstance(s, AudioStream) for s in inspected.streams)
+        ):
 
             def transcribe(provider: Transcriber = transcriber) -> TranscriptResult:
                 audio_file = temporary_directory / "transcription.mp3"
@@ -420,6 +423,7 @@ def analyze_video(
                         transcriber.version,
                         transcriber.provider,
                         transcriber.model,
+                        getattr(transcriber, "cache_namespace", None),
                     ],
                     TypeAdapter(TranscriptResult),
                     transcribe,

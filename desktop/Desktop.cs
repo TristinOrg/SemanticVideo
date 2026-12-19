@@ -40,6 +40,7 @@ public class Provider {
     public string model { get; set; }
     public string key { get; set; }
     public int limit { get; set; }
+    public bool speech { get; set; }
     public double interval { get; set; }
 }
 
@@ -176,7 +177,8 @@ partial class Desktop {
         if (config.provider != "bundled") {
             string notice = "将发送压缩采样画面到以下服务，可能产生费用。\n\n" +
                 config.url + "\n模型   " + config.model + "\n最多 " + paths.Length + " 段视频，每段不超过 " +
-                config.limit + " 帧。每帧一次请求。\n不发送音频、文件名或完整视频。";
+                config.limit + " 帧。每帧一次请求。" +
+                (config.speech ? "\n已启用转写。没有同名字幕时还会上传完整音轨到上述服务，可能另计费。" : "\n不发送音频、文件名或完整视频。");
             if (config.url.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
                 notice += "\n当前使用 HTTP，画面未经传输加密。";
             if (MessageBox.Show(window, notice + "\n\n允许本批次发送吗？", "确认画面发送",

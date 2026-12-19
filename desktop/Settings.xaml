@@ -52,6 +52,7 @@
      <TextBlock Text="每段视频最多发送帧数（1–60）" VerticalAlignment="Center"/>
      <TextBox Name="Limit" Width="65" HorizontalAlignment="Left" Margin="6,0,0,0"/>
     </DockPanel>
+    <CheckBox Name="Speech" Content="同时上传音轨转写（whisper-1，可能另计费）" Foreground="#EAF0F3" Margin="0,10,0,0"/>
     <TextBlock Text="测试会发送一张程序生成的红圆图片，可能产生一次请求费用。模型列表可能包含纯文本模型。" TextWrapping="Wrap" Foreground="#B2C2D3" FontSize="12" Margin="0,10,0,0"/>
    </StackPanel>
    <TextBlock Name="Error" TextWrapping="Wrap" Foreground="#FFB481" Margin="0,10" MaxHeight="62" TextTrimming="CharacterEllipsis"/>

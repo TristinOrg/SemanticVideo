@@ -98,14 +98,20 @@ def analyze(source, folder, config, session):
             backend=session.backend if bundled else "",
         )
 
+    from vision import SpeechEndpoint
+
+    subtitles = next(
+        (p for ext in (".srt", ".vtt") if (p := source.with_suffix(ext)).is_file()),
+        None,
+    )
     result = analyze_video(
         source,
         describer=DesktopDescriber(config, session),
         language="zh",
-        subtitles=next(
-            (p for ext in (".srt", ".vtt") if (p := source.with_suffix(ext)).is_file()),
-            None,
-        ),
+        subtitles=subtitles,
+        transcriber=SpeechEndpoint(config)
+        if config.get("speech") and not subtitles
+        else None,
         interval_seconds=spacing,
         rough_cut_seconds=15,
         sample_limit=None if bundled else config["limit"],
