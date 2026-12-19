@@ -89,7 +89,11 @@ class Desktop {
         app.Run(ui.window);
     }
 
-    Desktop() {
+    readonly string settingsPath;
+    Desktop() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SemanticVideo", "profiles.dat")) {}
+    Desktop(string path) {
+        settingsPath = path;
         using (var stream = typeof(Desktop).Assembly.GetManifestResourceStream("Main.xaml"))
             window = (Window)XamlReader.Load(stream);
         window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height);
@@ -126,6 +130,17 @@ class Desktop {
             Import(e.Data);
             e.Handled = true;
         };
+        if (File.Exists(settingsPath)) {
+            try {
+                var saved = Profiles.Read(settingsPath);
+                profiles = saved.Items.ToArray();
+                active = saved.Active;
+                RefreshProfile();
+            } catch (Exception) {
+                active = 0;
+                Get<TextBlock>("Foot").Text = "配置读取失败。已切换离线模式。请检查 Windows 账户或重新设置。";
+            }
+        }
         window.Closing += delegate { closing = true; if (running != null) running.Stop(); };
     }
 
@@ -137,6 +152,15 @@ class Desktop {
     };
     int active;
     Provider Current { get { return profiles[active]; } }
+
+    void RefreshProfile() {
+            Get<Button>("SettingsButton").Content = "模型设置  ·  " + new [] { "内置离线", "OpenAI", "兼容接口", "Ollama" }[active];
+            Get<TextBlock>("Hint").Text = active == 0 ? "自动标记人物、车辆和动物等目标，生成带时间点的预览。" :
+                "将采样画面发送到 " + Current.url + "，生成带时间点的中文描述。";
+            Get<TextBlock>("Foot").Text = active == 0 ? "内置离线  ·  MobileNet-SSD  /  20 类目标  /  约每秒一帧" :
+                "新任务   /   " + Current.model + "   ·   每段最多 " + Current.limit + " 帧   ·   " + Current.url;
+            if (Selected != null) Render();
+    }
 
     Window Settings() {
         Window dialog;
@@ -190,12 +214,10 @@ class Desktop {
                     model = model.Text.Trim(), key = key.Password.Trim(), limit = count };
             }
             active = i;
-            Get<Button>("SettingsButton").Content = "模型设置  ·  " + new [] { "内置离线", "OpenAI", "兼容接口", "Ollama" }[i];
-            Get<TextBlock>("Hint").Text = i == 0 ? "自动标记人物、车辆和动物等目标，生成带时间点的预览。" :
-                "将采样画面发送到 " + Current.url + "，生成带时间点的中文描述。";
-            Get<TextBlock>("Foot").Text = i == 0 ? "内置离线  ·  MobileNet-SSD  /  20 类目标  /  约每秒一帧" :
-                "新任务   /   " + Current.model + "   ·   每段最多 " + Current.limit + " 帧   ·   " + Current.url;
-            if (Selected != null) Render();
+            try {
+                new Profiles { Items = profiles.ToList(), Active = active }.Save(settingsPath);
+            } catch (Exception) { error.Text = "配置加密保存失败。请检查磁盘权限。"; return; }
+            RefreshProfile();
             dialog.DialogResult = true;
         };
         return dialog;

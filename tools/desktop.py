@@ -110,6 +110,7 @@ def compile_app(directory, smoke=False):
         "/optimize+",
         "/codepage:65001",
         "/r:System.Xaml.dll",
+        "/r:System.Security.dll",
         "/r:System.Web.Extensions.dll",
     ]
     for lib in ("WindowsBase", "PresentationFramework", "PresentationCore"):
@@ -129,6 +130,7 @@ def compile_app(directory, smoke=False):
                 f"/resource:{UI / 'Main.xaml'},Main.xaml",
                 f"/resource:{UI / 'Settings.xaml'},Settings.xaml",
                 UI / "Desktop.cs",
+                UI / "Profiles.cs",
             ]
         )
     subprocess.run(options, check=True)

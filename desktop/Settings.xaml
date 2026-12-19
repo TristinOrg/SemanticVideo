@@ -27,7 +27,7 @@
     <PasswordBox Name="Key" Padding="8,6" Margin="0,5,0,10"/>
     <TextBlock Text="每段视频最多发送多少帧（1–60）"/>
     <TextBox Name="Limit"/>
-    <TextBlock Text="每帧一次请求，服务商可能收费。配置和密钥仅在本次运行中保留。重启后恢复内置离线模式。" TextWrapping="Wrap" Foreground="#B2C2D3"/>
+    <TextBlock Text="每帧一次请求，服务商可能收费。配置和密钥将使用当前 Windows 账户加密保存。" TextWrapping="Wrap" Foreground="#B2C2D3"/>
    </StackPanel>
    <TextBlock Name="Error" Foreground="#FFB481" TextWrapping="Wrap" Margin="0,8"/>
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

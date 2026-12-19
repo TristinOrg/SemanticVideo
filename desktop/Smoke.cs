@@ -34,7 +34,8 @@ class Smoke {
         var assembly = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SemanticVideo.exe"));
         Type type = assembly.GetType("Desktop", true);
         var app = new Application();
-        var ui = Activator.CreateInstance(type, true);
+        var ui = Activator.CreateInstance(type,BindingFlags.NonPublic | BindingFlags.Instance,null,
+            new object[] {Path.GetFullPath("test-profiles.dat")},null);
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         type.GetField("root",flags).SetValue(ui, Path.GetFullPath("results"));
         var w = (Window)type.GetField("window", flags).GetValue(ui);
