@@ -124,6 +124,7 @@ def analyze_video(
     max_requests: int | None = None,
     cache_path: Path | None = None,
     interval_seconds: float | None = None,
+    rough_cut_seconds: float | None = None,
     sample_limit: int | None = None,
     progress: Callable[[int, int], None] | None = None,
     artifact_uri_base: Path | None = None,
@@ -852,7 +853,7 @@ def analyze_video(
                 CapabilityReport(
                     name="sound_events",
                     status=CapabilityStatus.OMITTED,
-                    message="No sound classifier supplied. Levels and pulse do not establish music or ambience.",
+                    message="Sound classifier not supplied.",
                 ),
             )
             if not sound_model
@@ -921,7 +922,7 @@ def analyze_video(
         },
         annotation_ids=all_annotation_ids,
     )
-    return SemanticVideoDocument(
+    document = SemanticVideoDocument(
         document_id=media.id.replace("asset.", "document.", 1),
         generated_at=completed_at,
         media=media,
@@ -936,6 +937,22 @@ def analyze_video(
         summaries=results["summaries"],
         extensions=extensions,
     )
+
+    if rough_cut_seconds is not None:
+        from semanticvideo.editing.planner import add_edit_plan, create_edit_plan
+        from semanticvideo.errors import EditPlanningError
+
+        try:
+            plan = create_edit_plan(
+                document,
+                target_duration_seconds=rough_cut_seconds,
+                maximum_clip_seconds=5,
+                protect_speech=bool(transcript_result),
+            )
+            return add_edit_plan(document, plan)
+        except EditPlanningError as exc:
+            document.extensions["org.semanticvideo.plan_skipped"] = str(exc)
+    return document
 
 
 def _automated_provenance(

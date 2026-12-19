@@ -107,6 +107,7 @@ def analyze(source, folder, config, session):
             None,
         ),
         interval_seconds=spacing,
+        rough_cut_seconds=15,
         sample_limit=None if bundled else config["limit"],
         include={"technical", "checksum"},
         evidence_directory=folder,
@@ -116,6 +117,17 @@ def analyze(source, folder, config, session):
         cache_path=folder.parent / ".semanticvideo.sqlite",
         progress=progress,
     )
+    if result.edit_plans:
+        from semanticvideo.editing.interchange import export_fcpxml, export_otio
+
+        for render, name in (
+            (export_otio, "rough-cut.otio"),
+            (export_fcpxml, "rough-cut.fcpxml"),
+        ):
+            try:
+                render(result, result.edit_plans[0], folder / name)
+            except (ImportError, ValueError, RuntimeError) as exc:
+                result.extensions["org.semanticvideo.skipped." + name] = str(exc)
     stream = next(x for x in result.media.streams if isinstance(x, VideoStream))
     scenes = [a for a in result.annotations if isinstance(a, SceneAnnotation)]
     cards = [

@@ -177,6 +177,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Representative frames sampled inside each shot, 1-9 (default: 3).",
     )
     analyze_parser.add_argument(
+        "--interval-seconds",
+        type=float,
+        help="Subdivide detected shots for single-frame interval analysis.",
+    )
+    analyze_parser.add_argument(
+        "--subtitles", type=Path, help="Local UTF-8 SRT or WebVTT sidecar."
+    )
+    analyze_parser.add_argument(
+        "--rough-cut-seconds", type=float, help="Include a ranked cuts-only plan."
+    )
+    analyze_parser.add_argument(
         "--adaptive-frames",
         action="store_true",
         help="Increase representative frames for long shots (bounded to 9).",
@@ -505,6 +516,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 scene_threshold=args.scene_threshold,
                 minimum_shot_duration=args.minimum_shot_duration,
                 frames_per_shot=args.frames_per_shot,
+                interval_seconds=args.interval_seconds,
+                subtitles=args.subtitles,
+                rough_cut_seconds=args.rough_cut_seconds,
                 language=args.language,
                 include=args.include,
                 transcriber=transcriber,
