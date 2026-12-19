@@ -39,3 +39,34 @@ def test_ask() -> None:
     assert ask(doc, "When does Shibuya appear?")["evidence"]
     assert ask(doc, "unrecorded")["status"] == "unknown"
     assert main(["ask", str(example), "Shibuya"]) == 0
+
+
+def test_mcp() -> None:
+    import asyncio
+
+    import pytest
+
+    pytest.importorskip("mcp")
+    from semanticvideo.agent import server
+
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    app = server((doc,))
+
+    async def check() -> None:
+        assert len(await app.list_tools()) == 6
+        for method in (
+            "video_list",
+            "video_moments",
+            "video_evidence",
+            "video_summary",
+            "video_search",
+            "video_gaps",
+        ):
+            args = {} if method == "video_list" else {"video": doc.document_id}
+            if method == "video_search":
+                args["question"] = "Shibuya"
+            if method == "video_gaps":
+                args["field"] = "ocr"
+            assert await app.call_tool(method, args) is not None
+
+    asyncio.run(check())

@@ -337,6 +337,10 @@ def build_parser() -> argparse.ArgumentParser:
     qa = commands.add_parser("ask", help="Find time-cited answer passages.")
     qa.add_argument("manifest", type=Path)
     qa.add_argument("question")
+    mcp_parser = commands.add_parser(
+        "mcp", help="Serve selected manifests over read-only stdio."
+    )
+    mcp_parser.add_argument("manifest", type=Path, nargs="+")
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -533,6 +537,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     ensure_ascii=False,
                 )
             )
+            return 0
+        if args.command == "mcp":
+            from semanticvideo.agent import server
+
+            server(read_documents(args.manifest)).run(transport="stdio")
             return 0
         if args.command == "library":
             from semanticvideo.library import Library
