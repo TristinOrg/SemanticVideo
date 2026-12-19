@@ -160,6 +160,10 @@ def measure_audio_levels(
         "null",
         "-",
     ]
+    return parse_volume_detect(_volume_log(command, timeout_seconds))
+
+
+def _volume_log(command: list[str], timeout_seconds: float) -> str:
     try:
         completed = subprocess.run(
             command,
@@ -171,7 +175,7 @@ def measure_audio_levels(
         )
     except FileNotFoundError as error:
         raise FFmpegNotFoundError(
-            f"ffmpeg executable was not found: {executable!r}"
+            f"ffmpeg executable was not found: {command[0]!r}"
         ) from error
     except subprocess.TimeoutExpired as error:
         raise FFmpegExecutionError(
@@ -181,7 +185,66 @@ def measure_audio_levels(
         raise FFmpegExecutionError(
             "audio analysis", completed.returncode, completed.stderr
         )
-    return parse_volume_detect(completed.stderr)
+    return completed.stderr
+
+
+def measure_audio_windows(
+    path: Path, spans: tuple[TimeRange, ...], *, executable: str, timeout_seconds: float
+) -> tuple[AudioLevels | None, ...]:
+    """Decode neighboring windows once and keep each original channel layout."""
+    if not 2 <= len(spans) <= 16:
+        raise ValueError("expected 2 to 16 audio windows")
+    start = spans[0].start_fraction
+    stop = spans[-1].end_fraction
+    graph = f"[0:a:0]asplit={len(spans)}" + "".join(
+        f"[a{i}]" for i in range(len(spans))
+    )
+    outputs: list[str] = []
+    for i, span in enumerate(spans):
+        graph += (
+            f";[a{i}]atrim=start={float(span.start_fraction - start):.9f}"
+            f":end={float(span.end_fraction - start):.9f},volumedetect@window{i}[o{i}]"
+        )
+        outputs.extend(("-map", f"[o{i}]"))
+    command = [
+        executable,
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-ss",
+        f"{float(start):.9f}",
+        "-t",
+        f"{float(stop - start):.9f}",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-i",
+        str(path),
+        "-filter_complex_threads",
+        "1",
+        "-filter_complex",
+        graph,
+        *outputs,
+        "-f",
+        "null",
+        "-",
+    ]
+    lines = _volume_log(command, timeout_seconds)
+    groups: dict[int, list[str]] = {}
+    for line in lines.splitlines():
+        match = re.match(r"^\[volumedetect@window(\d+)\s", line)
+        if match:
+            groups.setdefault(int(match[1]), []).append(line)
+    result: list[AudioLevels | None] = []
+    for i in range(len(spans)):
+        log = "\n".join(groups.get(i, ()))
+        # FFmpeg can print a setup block with zero samples before the actual levels.
+        if "n_samples: 0" in log and not _MEAN_VOLUME.search(log):
+            result.append(None)
+        else:
+            result.append(parse_volume_detect(log))
+    return tuple(result)
 
 
 def parse_volume_detect(stderr: str) -> AudioLevels:

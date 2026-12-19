@@ -42,6 +42,7 @@ from semanticvideo.analysis.signals import (
     best_range,
     location_from_metadata,
     measure_audio_levels,
+    measure_audio_windows,
     sound_events,
 )
 from semanticvideo.analysis.summaries import _moments, _speech_annotations, _summaries
@@ -51,7 +52,7 @@ from semanticvideo.analysis.transcription import (
     extract_audio,
 )
 from semanticvideo.analysis.types import ShotDescriber
-from semanticvideo.errors import VideoAnalysisError
+from semanticvideo.errors import FFmpegExecutionError, VideoAnalysisError
 from semanticvideo.media import inspect_media
 from semanticvideo.media.ffprobe import run_ffprobe
 from semanticvideo.schema import (
@@ -495,50 +496,35 @@ def analyze_video(
     )
     pulse: float | None = None
     audio_levels: dict[str, AudioLevels] = {}
-    if any(isinstance(stream, AudioStream) for stream in inspected.streams):
-        try:
+    audio_count = sum(isinstance(stream, AudioStream) for stream in inspected.streams)
+    if audio_count:
+        audio_levels, audio_capability = _audio_levels(
+            media_path,
+            observations,
+            ffmpeg_executable,
+            timeout_seconds,
+            checkpoints,
+            batch=audio_count == 1 and interval_seconds is not None,
+        )
+        if interval_seconds and any(
+            not level.is_silence for level in audio_levels.values()
+        ):
+            import subprocess
 
-            def levels_for(span: TimeRange) -> AudioLevels:
-                def run() -> AudioLevels:
-                    return measure_audio_levels(
-                        media_path,
-                        span,
-                        executable=ffmpeg_executable,
-                        timeout_seconds=timeout_seconds,
-                    )
+            from semanticvideo.analysis.rhythm import estimate_bpm
 
-                return (
-                    checkpoints.stage(
-                        "levels",
-                        [ffmpeg_executable, span.model_dump()],
-                        TypeAdapter(AudioLevels),
-                        run,
-                    )
-                    if checkpoints
-                    else run()
+            def tempo() -> float | None:
+                try:
+                    return estimate_bpm(media_path, ffmpeg_executable)
+                except (ValueError, subprocess.TimeoutExpired):
+                    return None
+
+            pulse = (
+                checkpoints.stage(
+                    "pulse", ffmpeg_executable, TypeAdapter(float | None), tempo
                 )
-
-            audio_levels = {
-                item.shot_id: levels_for(item.time_range) for item in observations
-            }
-            if interval_seconds and not all(
-                row.is_silence for row in audio_levels.values()
-            ):
-                import subprocess
-                from contextlib import suppress
-
-                from semanticvideo.analysis.rhythm import estimate_bpm
-
-                with suppress(ValueError, subprocess.TimeoutExpired):
-                    pulse = estimate_bpm(media_path, ffmpeg_executable)
-            audio_capability = CapabilityReport(
-                name="audio_levels", status=CapabilityStatus.COMPLETE
-            )
-        except VideoAnalysisError as error:
-            audio_capability = CapabilityReport(
-                name="audio_levels",
-                status=CapabilityStatus.FAILED,
-                message=str(error),
+                if checkpoints
+                else tempo()
             )
 
     # The extraction loop and observation queue both preserve the layout order.
@@ -982,6 +968,102 @@ def analyze_video(
         except EditPlanningError as exc:
             document.extensions["org.semanticvideo.plan_skipped"] = str(exc)
     return document
+
+
+def _audio_levels(
+    media_path: Path,
+    observations: list[_ShotObservation],
+    ffmpeg_executable: str,
+    timeout_seconds: float,
+    checkpoints: ShotCache | None,
+    *,
+    batch: bool,
+) -> tuple[dict[str, AudioLevels], CapabilityReport]:
+    """Group windows on single-stream media and preserve stream selection."""
+    levels: dict[str, AudioLevels] = {}
+    message = None
+
+    def measure(spans: tuple[TimeRange, ...]) -> tuple[AudioLevels | None, ...]:
+        def run() -> tuple[AudioLevels | None, ...]:
+            if len(spans) == 1:
+                return (
+                    measure_audio_levels(
+                        media_path,
+                        spans[0],
+                        executable=ffmpeg_executable,
+                        timeout_seconds=timeout_seconds,
+                    ),
+                )
+            return measure_audio_windows(
+                media_path,
+                spans,
+                executable=ffmpeg_executable,
+                timeout_seconds=timeout_seconds,
+            )
+
+        results = (
+            checkpoints.stage(
+                "level-windows",
+                [ffmpeg_executable, [s.model_dump() for s in spans]],
+                TypeAdapter(tuple[AudioLevels | None, ...]),
+                run,
+            )
+            if checkpoints
+            else run()
+        )
+        if len(results) != len(spans):
+            raise FFmpegExecutionError("audio analysis", 0, "missing cached windows")
+        return results
+
+    def samples(rows: tuple[_ShotObservation, ...]) -> tuple[AudioLevels | None, ...]:
+        nonlocal batch
+        if len(rows) > 1:
+            try:
+                return measure(tuple(row.time_range for row in rows))
+            except FFmpegExecutionError as error:
+                if error.returncode:
+                    raise
+                # Older FFmpeg versions may omit per-filter identifiers.
+                batch = False
+        return tuple(measure((row.time_range,))[0] for row in rows)
+
+    try:
+        first = 0
+        while first < len(observations):
+            end = first + 1
+            while (
+                batch
+                and end < min(len(observations), first + 16)
+                and observations[end].time_range.end_fraction
+                - observations[first].time_range.start_fraction
+                <= 120
+            ):
+                end += 1
+            rows = tuple(observations[first:end])
+            first = end
+            for row, value in zip(rows, samples(rows), strict=True):
+                if value is None:
+                    message = "No audio samples in some windows."
+                else:
+                    levels[row.shot_id] = value
+    except VideoAnalysisError as error:
+        message = str(error)
+
+    return levels, CapabilityReport(
+        name="audio_levels",
+        status=CapabilityStatus.COMPLETE
+        if len(levels) == len(observations)
+        else CapabilityStatus.PARTIAL
+        if levels
+        else CapabilityStatus.FAILED,
+        covered_ranges=tuple(
+            row.time_range for row in observations if row.shot_id in levels
+        ),
+        analyzed_fields=("audio.mean_volume_dbfs", "audio.peak_volume_dbfs")
+        if levels
+        else (),
+        message=message,
+    )
 
 
 def _automated_provenance(

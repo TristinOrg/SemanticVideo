@@ -145,3 +145,95 @@ def test_multiframe_evidence_preserves_shot_order(
         assert scene.evidence[0].artifact_id == artifact.id
         assert artifact.time_range
         assert scene.evidence[0].value == artifact.time_range.start.model_dump()
+
+
+@pytest.mark.integration
+def test_audio_windows_match_per_window_decoding(clip: Path) -> None:
+    from semanticvideo.analysis.shots import interval_ranges
+    from semanticvideo.analysis.signals import (
+        measure_audio_levels,
+        measure_audio_windows,
+    )
+    from semanticvideo.schema import RationalTime
+
+    spans = interval_ranges(RationalTime(value=4, rate=1), (), 0.5)
+    batch = measure_audio_windows(
+        clip, spans[1:], executable="ffmpeg", timeout_seconds=20
+    )
+    separate = tuple(measure_audio_levels(clip, span) for span in spans[1:])
+    assert batch[0] != batch[-1]
+    assert batch == separate
+
+
+@pytest.mark.integration
+def test_audio_cache_survives_partial_track(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semanticvideo.analysis import pipeline, rhythm
+    from semanticvideo.analysis.signals import AudioLevels
+    from semanticvideo.providers.local import Offline
+    from semanticvideo.schema import SemanticVideoDocument
+
+    def partial(*args: object, **kwargs: object) -> tuple[AudioLevels | None, ...]:
+        return (AudioLevels(-20, -8), AudioLevels(-15, -5), None, None)
+
+    def run() -> SemanticVideoDocument:
+        return pipeline.analyze_video(
+            clip, describer=Offline(), cache_path=tmp_path / "cache", interval_seconds=1
+        )
+
+    monkeypatch.setattr(pipeline, "measure_audio_windows", partial)
+    monkeypatch.setattr(rhythm, "estimate_bpm", lambda *_: 120.0)
+    doc = run()
+    report = next(c for c in doc.capabilities if c.name == "audio_levels")
+    assert report.status == "partial"
+    assert report.covered_ranges == tuple(s.time_range for s in doc.segments[:2])
+    assert len([a for a in doc.annotations if a.kind == "audio"]) == 2
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        raise AssertionError("no second decode")
+
+    for name in (
+        "measure_audio_levels",
+        "measure_audio_windows",
+        "extract_frame",
+        "scan_motion",
+    ):
+        monkeypatch.setattr(pipeline, name, unexpected)
+    monkeypatch.setattr(rhythm, "estimate_bpm", unexpected)
+    assert run().analysis_runs[0].parameters["pulse_bpm_first_120s"] == 120.0
+
+
+@pytest.mark.integration
+def test_untagged_audio_falls_back_without_repeating_timeouts(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semanticvideo.analysis import pipeline
+    from semanticvideo.analysis.signals import AudioLevels
+    from semanticvideo.providers.local import Offline
+
+    code = 0
+
+    def failed(*a: object, **kw: object) -> None:
+        raise FFmpegExecutionError("audio", code, "unsupported")
+
+    singles: list[object] = []
+
+    def single(*a: object, **kw: object) -> AudioLevels:
+        singles.append(a[1])
+        return AudioLevels(-80, -80)
+
+    monkeypatch.setattr(pipeline, "measure_audio_windows", failed)
+    monkeypatch.setattr(pipeline, "measure_audio_levels", single)
+    for code, status in [(0, "complete"), (-1, "failed")]:
+        doc = pipeline.analyze_video(
+            clip,
+            describer=Offline(),
+            interval_seconds=1,
+            cache_path=tmp_path / f"{code}.sqlite",
+        )
+        assert (
+            next(c for c in doc.capabilities if c.name == "audio_levels").status
+            == status
+        )
+    assert len(singles) == 4
