@@ -32,7 +32,10 @@ def plan_story(
         rows = index_document(doc)
         try:
             plan = create_edit_plan(
-                doc, maximum_clip_seconds=seconds, preserve_source_order=False
+                doc,
+                minimum_clip_seconds=min(0.5, seconds, doc.media.duration.seconds),
+                maximum_clip_seconds=seconds,
+                preserve_source_order=False,
             )
         except EditPlanningError:
             continue
