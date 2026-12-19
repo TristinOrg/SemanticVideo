@@ -302,8 +302,55 @@ def analyze_video(
                 analyze_representative_frames(frame_tuple),
             )
 
-        def frame_bytes(t: RationalTime) -> bytes:
+        # A split decoder pays off only for nearby small CFR frames. Restrict
+        # automatic batches to exact source-frame boundaries to keep seek parity.
+        videos = [
+            stream for stream in inspected.streams if isinstance(stream, VideoStream)
+        ]
+        rate = None
+        if (
+            interval_seconds
+            and len(videos) == 1
+            and not dynamic_frames
+            and not batch_frames
+            and videos[0].width * videos[0].height <= 640 * 480
+            and videos[0].variable_frame_rate is False
+            and videos[0].frame_rate
+        ):
+            rate = videos[0].frame_rate.fraction
+        ready: dict[Fraction, bytes] = {}
+
+        def frame_bytes(t: RationalTime, index: int) -> bytes:
             from base64 import b64encode
+
+            nonlocal rate
+            if t.fraction in ready:
+                return ready.pop(t.fraction)
+            if rate and (t.fraction * rate).denominator == 1:
+                times = [t]
+                for n in range(index + 1, min(len(layout), index + 7) + 1):
+                    candidate = layout[f"shot.{n:04d}"][1][0]
+                    if (
+                        (candidate.fraction * rate).denominator != 1
+                        or candidate.fraction - times[-1].fraction > 2
+                        or (candidate.fraction - t.fraction) * rate > 120
+                    ):
+                        break
+                    times.append(candidate)
+                if len(times) > 1:
+                    try:
+                        data = batch(tuple(times))
+                    except FFmpegExecutionError as error:
+                        if error.returncode == -1:
+                            raise
+                        rate = None
+                    else:
+                        ready.clear()
+                        ready.update(
+                            (item.fraction, value)
+                            for item, value in zip(times, data, strict=True)
+                        )
+                        return ready.pop(t.fraction)
 
             target = temporary_directory / "decoded.jpg"
             target.unlink(missing_ok=True)
@@ -373,9 +420,15 @@ def analyze_video(
                         "frame",
                         [ffmpeg_executable, timestamp.model_dump()],
                         TypeAdapter(bytes),
-                        partial(frame_bytes, timestamp),
+                        partial(frame_bytes, timestamp, index),
                     )
                     frame.write_bytes(b64decode(encoded, validate=True))
+                elif rate:
+                    from base64 import b64decode
+
+                    frame.write_bytes(
+                        b64decode(frame_bytes(timestamp, index), validate=True)
+                    )
                 else:
                     extract_frame(
                         media_path,

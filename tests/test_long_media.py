@@ -237,3 +237,31 @@ def test_untagged_audio_falls_back_without_repeating_timeouts(
             == status
         )
     assert len(singles) == 4
+
+
+@pytest.mark.integration
+def test_neighboring_evidence_matches_independent_cfr_seeks(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semanticvideo.analysis import pipeline
+    from semanticvideo.providers.local import Offline
+    from semanticvideo.storage import fingerprint
+
+    def expect_batch(*args: object, **kwargs: object) -> None:
+        raise AssertionError("individual decode on a short, constant-rate clip")
+
+    from semanticvideo.analysis.shots import extract_frame as single
+
+    monkeypatch.setattr(pipeline, "extract_frame", expect_batch)
+    document = pipeline.analyze_video(
+        clip,
+        describer=Offline(),
+        interval_seconds=1,
+        evidence_directory=tmp_path / "evidence",
+    )
+    assert len(document.artifacts) == 4
+    for frame in document.artifacts:
+        assert frame.time_range
+        target = tmp_path / "single.jpg"
+        single(clip, frame.time_range.start, target)
+        assert frame.checksum == fingerprint(target)
