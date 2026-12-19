@@ -106,6 +106,11 @@ def build_parser() -> argparse.ArgumentParser:
     analyze_parser.add_argument(
         "--batch-frames", action="store_true", help="Decode each shot in one pass."
     )
+    analyze_parser.add_argument(
+        "--motion-frames",
+        action="store_true",
+        help="Prioritize motion without increasing the frame count.",
+    )
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -236,6 +241,7 @@ def build_parser() -> argparse.ArgumentParser:
     prepare_parser.add_argument(
         "--frames-per-shot", type=_frame_count, default=3, metavar="COUNT"
     )
+    prepare_parser.add_argument("--motion-frames", action="store_true")
     prepare_parser.add_argument("--adaptive-frames", action="store_true")
     prepare_parser.add_argument(
         "--maximum-frame-interval", type=_positive_float, default=8.0
@@ -495,6 +501,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ),
                 batch_frames=args.batch_frames,
                 dynamic_frames=args.dynamic_frames,
+                motion_frames=args.motion_frames,
                 adaptive_frames=args.adaptive_frames,
                 maximum_frame_interval_seconds=args.maximum_frame_interval,
                 evidence_directory=args.evidence_dir,
@@ -525,6 +532,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 scene_threshold=args.scene_threshold,
                 minimum_shot_duration=args.minimum_shot_duration,
                 frames_per_shot=args.frames_per_shot,
+                motion_frames=args.motion_frames,
                 adaptive_frames=args.adaptive_frames,
                 maximum_frame_interval_seconds=args.maximum_frame_interval,
             )

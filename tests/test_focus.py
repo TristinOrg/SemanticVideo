@@ -67,3 +67,20 @@ def test_audio_cues() -> None:
     quiet = AudioLevels(-60, -54)
     assert sound_events(quiet, None) == ("near silence",)
     assert "level rise" in sound_events(AudioLevels(-24, 0), quiet)
+
+
+def test_motion_preserves_budget() -> None:
+    from semanticvideo.analysis.shots import (
+        differences,
+        motion_samples,
+        representative_times,
+    )
+    from semanticvideo.schema import RationalTime, TimeRange
+
+    span = TimeRange(
+        start=RationalTime(value=0, rate=1), duration=RationalTime(value=6, rate=1)
+    )
+    scores = differences(bytes([0] * 8 + [255] * 40), 4)
+    frames = motion_samples(span, representative_times(span), scores)
+    assert len(frames) == 3 and frames[0].seconds == 1.25
+    assert frames[1].seconds == 3

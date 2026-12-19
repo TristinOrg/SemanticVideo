@@ -64,6 +64,7 @@ def prepare_agent_task(
     scene_threshold: float = 0.3,
     minimum_shot_duration: float = 0.5,
     frames_per_shot: int = 3,
+    motion_frames: bool = False,
     adaptive_frames: bool = False,
     maximum_frame_interval_seconds: float = 8.0,
 ) -> AgentTaskBundle:
@@ -89,6 +90,11 @@ def prepare_agent_task(
         boundaries,
         minimum_duration=minimum_shot_duration,
     )
+    from semanticvideo.analysis.shots import motion_samples, motion_scores
+
+    scores = (
+        motion_scores(path, ffmpeg_executable, timeout_seconds) if motion_frames else []
+    )
     shots: list[AgentShotTask] = []
     template_shots: dict[str, dict[str, object]] = {}
     for index, time_range in enumerate(ranges, start=1):
@@ -103,6 +109,7 @@ def prepare_agent_task(
             if adaptive_frames
             else representative_times(time_range, count=frames_per_shot)
         )
+        timestamps = motion_samples(time_range, timestamps, scores)
         for frame_index, timestamp in enumerate(timestamps, start=1):
             filename = f"{shot_id}.{frame_index:02d}.jpg"
             output = frames_directory / filename

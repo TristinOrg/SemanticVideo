@@ -30,6 +30,8 @@ from semanticvideo.analysis.shots import (
     detect_shot_boundaries,
     extract_batch,
     extract_frame,
+    motion_samples,
+    motion_scores,
     representative_times,
 )
 from semanticvideo.analysis.signals import (
@@ -101,6 +103,7 @@ def analyze_video(
     transcriber: Transcriber | None = None,
     transcript: TranscriptResult | None = None,
     imported_location: LocationInfo | None = None,
+    motion_frames: bool = False,
     batch_frames: bool = False,
     dynamic_frames: bool = False,
     adaptive_frames: bool = False,
@@ -176,6 +179,20 @@ def analyze_video(
         )
         for i, time_range in enumerate(ranges, 1)
     }
+    if motion_frames:
+
+        def scan() -> list[int]:
+            return motion_scores(media_path, ffmpeg_executable, timeout_seconds)
+
+        scores = (
+            checkpoints.stage("motion", ffmpeg_executable, TypeAdapter(list[int]), scan)
+            if checkpoints
+            else scan()
+        )
+        layout = {
+            key: (span, motion_samples(span, times, scores))
+            for key, (span, times) in layout.items()
+        }
     if dynamic_frames:
         changes = detect(scene_threshold / 3)
         layout = {
@@ -735,6 +752,7 @@ def analyze_video(
             "scene_threshold": scene_threshold,
             "minimum_shot_duration": minimum_shot_duration,
             "frames_per_shot": frames_per_shot,
+            "motion_frames": motion_frames,
             "batch_frames": batch_frames,
             "dynamic_frames": dynamic_frames,
             "adaptive_frames": adaptive_frames,

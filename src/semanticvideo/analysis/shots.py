@@ -232,3 +232,71 @@ def change_samples(
         candidates.remove(point)
         chosen.add(point)
     return tuple(_time(t) for t in sorted(chosen))
+
+
+def motion_scores(
+    path: Path, executable: str = "ffmpeg", timeout: float = 300
+) -> list[int]:
+    """Two thumbnail samples per second. Index i represents the bin center."""
+    command = [
+        executable,
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        str(path),
+        "-an",
+        "-vf",
+        "fps=2,scale=64:36",
+        "-pix_fmt",
+        "gray",
+        "-f",
+        "rawvideo",
+        "-",
+    ]
+    try:
+        output = subprocess.run(
+            command, timeout=timeout, check=True, capture_output=True
+        ).stdout
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        raise FFmpegExecutionError("motion scan", -1, str(exc)) from exc
+    return differences(output, 64 * 36)
+
+
+def differences(data: bytes, width: int) -> list[int]:
+    from PIL import Image, ImageChops
+
+    scores = []
+    last = None
+    for offset in range(0, len(data) - width + 1, width):
+        frame = Image.frombytes("L", (width, 1), data[offset : offset + width])
+        score = 0
+        if last is not None:
+            hist = ImageChops.difference(last, frame).histogram()
+            score = sum(n * (v - 12) for v, n in enumerate(hist) if v > 12)
+        scores.append(score)
+        last = frame
+    return scores
+
+
+def motion_samples(
+    span: TimeRange, base: tuple[RationalTime, ...], scores: list[int]
+) -> tuple[RationalTime, ...]:
+    """Keep the original budget. Select the strongest change in each time bin."""
+    if not scores:
+        return base
+    selected = []
+    width = span.duration_fraction / len(base)
+    for i, t in enumerate(base):
+        a = span.start_fraction + i * width
+        b = a + width
+        candidates = range(
+            max(0, math.ceil(2 * a - Fraction(1, 2))),
+            min(len(scores), math.ceil(2 * b - Fraction(1, 2))),
+        )
+        peak = max(candidates, key=lambda j: scores[j], default=None)
+        if peak is not None and scores[peak] > 250:
+            selected.append(_time(Fraction(2 * peak + 1, 4)))
+        else:
+            selected.append(t if a <= t.fraction < b else _time((a + b) / 2))
+    return tuple(selected)
