@@ -8,19 +8,18 @@ SemanticVideo stores timed descriptions, speech, quality signals and evidence in
 a portable JSON file next to each video. Reuse the same observations from Python,
 a terminal, an MCP client or an offline browser.
 
-## Windows Desktop preview
+## Windows Desktop
 
-[Windows builds](https://github.com/TristinOrg/SemanticVideo/actions/workflows/desktop.yml) · [Desktop guide in Chinese](desktop/README.md)
+[Download Windows x64](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.5.0/SemanticVideo-0.5.0-windows-x64.zip) · [Desktop guide in Chinese](desktop/README.md)
 
-From a successful run, download the desktop artifact while signed in to GitHub.
-Extract both ZIP layers. Keep `runtime` beside **SemanticVideo.exe**. Double-click
+Extract the ZIP. Keep `runtime` beside **SemanticVideo.exe**. Double-click
 the EXE and drop one or more local videos into the window. The Chinese-language
-desktop app includes Python, OpenCV's FFmpeg backend and Qwen3.5-0.8B Q4_K_M with its vision projector.
+desktop app includes Python, FFmpeg, ffprobe and Qwen3.5-0.8B Q4_K_M with its vision projector.
 It runs offline on Windows x64, selecting a suitable Vulkan GPU automatically
 and falling back to CPU. The model stays loaded between videos in the same
 window. Closing the window or cancelling a running local job frees the model.
 The app saves previews, JSON and Studio reports
-under `%LOCALAPPDATA%\SemanticVideo\Results`. Use **模型设置** to switch to OpenAI Chat or Responses, Claude Messages, Gemini, Ollama, Azure or a compatible vision service for timestamped captions. Save named profiles with Windows user encryption, fetch model IDs and test a synthetic image before using your footage. Each batch requires confirmation before sharing sampled JPEGs. Offline captions use one frame every two seconds through the end of the video.
+under `%LOCALAPPDATA%\SemanticVideo\Results`. Use **模型设置** to switch to OpenAI Chat or Responses, Claude Messages, Gemini, Ollama, Azure or a compatible vision service for timestamped captions. Save named profiles with Windows user encryption, fetch model IDs and test a synthetic image before using your footage. Each batch requires confirmation before sharing sampled JPEGs. The default interval is two seconds. A detected cut starts a fresh window.
 Set the interval to 0.5–300 seconds under **模型设置**. External profiles
 default to five seconds and keep a separate request cap.
 
@@ -30,11 +29,13 @@ To build on Windows with Python 3.12 and .NET Framework 4.8, run
 `--video C:\clips\sample.mp4` to exercise the packaged UI with real footage.
 The build writes `dist/SemanticVideo-Qwen-windows-x64.zip` after testing.
 
-## Download v0.4.0
+## Download v0.5.0
 
-[Windows x64 portable ZIP](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-0.4.0-windows-x64.zip) · [Standalone Studio HTML](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-Studio.html) · [Python wheel and source](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) · [Real footage benchmarks](benchmarks/README.md)
+[Windows x64 portable ZIP](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.5.0/SemanticVideo-0.5.0-windows-x64.zip) · [Standalone Studio HTML](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.5.0/SemanticVideo-Studio.html) · [Python wheel and source](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.5.0) · [Real footage benchmarks](benchmarks/README.md)
 
-Extract the ZIP before opening `Studio.html`. Use **Open JSON** to inspect an existing sidecar and **Open video** to attach playback. No web server, account or model download is required. To analyze a new video, put FFmpeg and ffprobe on PATH and drop it onto `Review.cmd`. The Windows bundle includes Python and the core dependencies. Optional ML models and integrations are separate.
+Open the standalone HTML locally. Use **Open JSON** to inspect a sidecar and **Open video** for playback. Search for `subject:car`, `ocr:EXIT` or `after:10 before:30`. Select Highlights to review ranked intervals. The Windows application writes a draft OTIO timeline when usable material exists, plus FCPXML for compatible sources.
+
+The desktop worker runs the same `analyze_video` pipeline as Python. Use `interval_seconds=2`, `rough_cut_seconds=15` and a persistent `cache_path` for the same analysis profile. The SDK accepts a `ShotDescriber` and optional transcript or transcriber. The Python wheel excludes model weights. A cached run with `--refresh-missing visible_text` rechecks only windows lacking that field, subject to your request budget. Empty fields mean unknown.
 
 **Upgrading from 0.3** — Unqualified `analyze` now measures local signals. Add `--provider openai` explicitly for remote descriptions. The portable sidecar schema remains 0.3.0. Rebuild disposable search indexes after updating.
 

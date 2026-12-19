@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 - 2026-12-20
+
+- Run Windows Desktop and the SDK through one analysis pipeline.
+- Ship Qwen3.5-0.8B with Vulkan, CPU fallback, FFmpeg and ffprobe.
+- Add shot-aware intervals, structured scenes, evidence, motion and field coverage.
+- Import local subtitles and offer opt-in remote transcription.
+- Review highlights, search by field and export editable rough cuts.
+- Keep the sidecar schema at 0.3.0 and make Windows packaging manual.
+
 ## 0.4.0 - 2026-12-20
 
 - Default to local signals and require explicit selection for cloud vision.

@@ -2,17 +2,17 @@
 
 一段视频对应一个 `.semantic.json` 文件。里面包含带时间位置的观察、语音、画面质量和证据引用。你可以用同一份文件搜索素材、审阅结果和生成粗剪。
 
-## Windows 桌面预览版
+## Windows 桌面版
 
-登录 GitHub，在 [Windows Desktop 构建页](https://github.com/TristinOrg/SemanticVideo/actions/workflows/desktop.yml) 打开成功的构建，下载 Artifacts 中的 SemanticVideo-Qwen-windows-x64。完整解压外层和内层 ZIP，保留 runtime 文件夹，双击 **SemanticVideo.exe**。
+从 [v0.5.0 正式版](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.5.0) 下载 Windows x64 ZIP，完整解压并保留 runtime 文件夹，双击 **SemanticVideo.exe**。
 
 拖入一段或多段本地视频即开始分析。程序自带解码器、Python 和模型，首次启动可断网。内置 Qwen3.5-0.8B 默认每 2 秒生成一条中文描述，可在「模型设置」调整采样间隔（0.5–300 秒）。点击缩略图查看时间点与描述，点击「所有结果」找回历史任务。配置较低的电脑可以在「模型设置」中选择 OpenAI、Claude、Gemini、兼容接口或另一台电脑上的 Ollama。打开模型下拉框获取列表，用「测试连接」验证图片识别。保存后会加密记录配置并在下次启动恢复。使用外部服务发送采样画面前需确认，每段默认最多 12 帧。支持的目标和限制见[桌面版说明](../desktop/README.md)。
 
-## v0.4.0 便携工具包
+## 审阅和剪辑
 
-从 [GitHub 正式版](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) 下载 Windows x64 ZIP，完整解压后打开 Studio.html。用 Open JSON 切换清单，用 Open video 选择原片。整个过程无需启动网站或登录。
+打开任务目录里的 Studio.html，可以搜索“什么时候出现汽车”、输入“主体:汽车”或“after:10 before:30”。用 Highlights 筛选高光，点击粗剪条目定位原始片段。用 Open video 加载原片播放。画面描述来自采样帧，并不覆盖整个区间。点击 Inspect source and provenance 核对来源。时长、动作和文字需要复核。可用片段会生成 rough-cut.otio，兼容素材还会生成 FCPXML。
 
-要分析新视频，请将 FFmpeg 和 ffprobe 加入 PATH，再把视频拖到 Review.cmd 上。程序在原片旁新建结果目录。压缩包包含 Python 及基础依赖，不含 FFmpeg、模型权重和可选集成。实拍测试和限制见[评测记录](../benchmarks/README.md)。
+程序读取同名 SRT/VTT。可选在线音轨转写默认关闭，需要另行开启并确认。缓存和清理说明见[桌面版说明](../desktop/README.md)。实拍结果见[评测记录](../benchmarks/README.md)。
 
 ## 先体验样例
 
