@@ -120,4 +120,7 @@ def test_inspect_synthetic_video(
     assert main(["plan", str(offline), "--minimum-clip-duration", "0.1"]) == 0
     proxy = tmp_path / "proxy.mp4"
     assert main(["render", str(offline), "--proxy", "-o", str(proxy)]) == 0
-    assert inspect_media(proxy).streams[0].height == 540
+    from semanticvideo.schema import VideoStream
+
+    stream = inspect_media(proxy).streams[0]
+    assert isinstance(stream, VideoStream) and stream.height == 540

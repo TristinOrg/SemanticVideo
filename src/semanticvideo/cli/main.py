@@ -359,6 +359,12 @@ def build_parser() -> argparse.ArgumentParser:
     exchange.add_argument("manifest", type=Path)
     exchange.add_argument("timeline", type=Path)
     exchange.add_argument("--import-otio", action="store_true")
+    evaluation = commands.add_parser(
+        "evaluate", help="Score retrieval against timed judgments."
+    )
+    evaluation.add_argument("manifest", type=Path)
+    evaluation.add_argument("labels", type=Path)
+    evaluation.add_argument("--limit", type=_positive_int, default=10)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -589,6 +595,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     export_fcpxml if args.timeline.suffix == ".fcpxml" else export_otio
                 )
                 export(doc, find_edit_plan(doc, None), args.timeline)
+            return 0
+        if args.command == "evaluate":
+            from semanticvideo.evaluation import evaluate
+
+            print(
+                json.dumps(
+                    evaluate(_read_document(args.manifest), args.labels, args.limit)
+                )
+            )
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

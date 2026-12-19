@@ -70,3 +70,12 @@ def test_mcp() -> None:
             assert await app.call_tool(method, args) is not None
 
     asyncio.run(check())
+
+
+def test_benchmark() -> None:
+    from semanticvideo.evaluation import evaluate
+
+    judgments = example.parent / "judgments.json"
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    assert evaluate(doc, judgments, 1)["recall@1"] == 1
+    assert main(["evaluate", str(example), str(judgments)]) == 0

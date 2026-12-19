@@ -1,0 +1,50 @@
+[
+  {
+    "query": "night",
+    "source_ids": [
+      "annotation.scene.23"
+    ],
+    "expected": {
+      "start": {
+        "value": 41200,
+        "rate": 1000
+      },
+      "duration": {
+        "value": 6600,
+        "rate": 1000
+      }
+    }
+  },
+  {
+    "query": "Tokyo",
+    "source_ids": [
+      "annotation.location.23"
+    ],
+    "expected": {
+      "start": {
+        "value": 41200,
+        "rate": 1000
+      },
+      "duration": {
+        "value": 6600,
+        "rate": 1000
+      }
+    }
+  },
+  {
+    "query": "涩谷",
+    "source_ids": [
+      "annotation.speech.23"
+    ],
+    "expected": {
+      "start": {
+        "value": 42100,
+        "rate": 1000
+      },
+      "duration": {
+        "value": 2500,
+        "rate": 1000
+      }
+    }
+  }
+]
