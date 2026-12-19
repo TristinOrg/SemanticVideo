@@ -174,12 +174,10 @@ class Session:
     def generate(self, jpeg):
         if self.process.poll() is not None:
             raise OSError("inference stopped")
+        from semanticvideo.analysis.structured import PROMPT, SCENE_SCHEMA
+
         content = [
-            {
-                "type": "text",
-                "text": "用一句简短中文描述图片中可见的场景与主要物体。"
-                "如果看不清就回答画面不清晰。",
-            },
+            {"type": "text", "text": PROMPT},
             {
                 "type": "image_url",
                 "image_url": {"url": "data:image/jpeg;base64," + jpeg},
@@ -189,7 +187,11 @@ class Session:
             "model": MODEL,
             "messages": [{"role": "user", "content": content}],
             "temperature": 0,
-            "max_tokens": 96,
+            "max_tokens": 256,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "scene", "schema": SCENE_SCHEMA},
+            },
             "cache_prompt": False,
             "chat_template_kwargs": {"enable_thinking": False},
         }
@@ -211,13 +213,13 @@ class Session:
             text = result["choices"][0]["message"]["content"]
             if not isinstance(text, str) or not text.strip() or "<think>" in text:
                 raise ValueError("empty caption")
-            return " ".join(text.split())[:500]
+            return text.strip()
         finally:
             conn.close()
 
     def caption(self, cv, image):
         h, w = image.shape[:2]
-        scale = min(1, 256 / max(w, h))
+        scale = min(1, 384 / max(w, h))
         thumb = cv.resize(
             image,
             (max(1, round(w * scale)), max(1, round(h * scale))),

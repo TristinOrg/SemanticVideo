@@ -517,6 +517,7 @@ def analyze_video(
                     location_hint=item.description.location_hint,
                     shot_type=item.description.shot_type,
                     camera_movement=item.description.camera_movement,
+                    editorial_role=item.description.editorial_role,
                 ),
             )
         )
