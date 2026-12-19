@@ -33,7 +33,7 @@ class AgentShotTask(SemanticModel):
 
 
 class AgentTaskBundle(SemanticModel):
-    task_version: Literal["0.1.0"] = "0.1.0"
+    task_version: Literal["0.1.0", "0.2.0"] = "0.2.0"
     source_digest: str = ""
     evidence: dict[str, str] = Field(default_factory=dict)
     source_uri: str
@@ -47,7 +47,7 @@ class AgentTaskBundle(SemanticModel):
 
 class AgentResponse(SemanticModel):
     task_digest: str | None = None
-    response_version: Literal["0.1.0"] = "0.1.0"
+    response_version: Literal["0.1.0", "0.2.0"] = "0.1.0"
     shots: dict[str, ShotDescription]
     transcript: TranscriptResult | None = None
     location: LocationInfo | None = None
@@ -153,6 +153,7 @@ def prepare_agent_task(
         source_uri=str(path),
         language=language,
         instructions=(
+            "Copy response.template.json and preserve task_digest unchanged.",
             "Inspect every frame listed for each shot; report only visible facts.",
             "Use structured subjects, actions, objects, environment, text, "
             "and framing.",
@@ -171,13 +172,19 @@ def prepare_agent_task(
     (output_directory / "task.json").write_text(
         f"{bundle.model_dump_json(indent=2)}\n", encoding="utf-8"
     )
+    schema = AgentResponse.model_json_schema()
+    schema["properties"]["task_digest"] = {
+        "type": "string",
+        "const": task_digest(bundle),
+    }
+    schema["required"].append("task_digest")
     (output_directory / "response.schema.json").write_text(
-        f"{json.dumps(AgentResponse.model_json_schema(), indent=2)}\n",
+        f"{json.dumps(schema, indent=2)}\n",
         encoding="utf-8",
     )
     template = {
         "task_digest": task_digest(bundle),
-        "response_version": "0.1.0",
+        "response_version": "0.2.0",
         "shots": template_shots,
     }
     (output_directory / "response.template.json").write_text(

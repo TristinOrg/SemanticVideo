@@ -78,7 +78,9 @@ class AgentResponseProvider:
         ):
             raise AgentTaskError("response does not match task or media")
         if (
-            bundle.language != language
+            len(bundle.shots) != len(layout)
+            or any(len(s.frame_uris) != len(s.timestamps) for s in bundle.shots)
+            or bundle.language != language
             or layout != {s.id: (s.time_range, s.timestamps) for s in bundle.shots}
             or self.response.shots.keys() != layout.keys()
         ):

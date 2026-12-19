@@ -124,3 +124,14 @@ def test_inspect_synthetic_video(
 
     stream = inspect_media(proxy).streams[0]
     assert isinstance(stream, VideoStream) and stream.height == 540
+
+    bundle = tmp_path / "task"
+    assert main(["prepare-agent", str(output), "-o", str(bundle)]) == 0
+    template = json.loads((bundle / "response.template.json").read_bytes())
+    for shot in template["shots"].values():
+        shot["summary"] = "Synthetic color bars"
+    response = bundle / "response.json"
+    response.write_text(json.dumps(template))
+    assert main(["analyze", str(output), "--agent-response", str(response)]) == 0
+    next((bundle / "frames").glob("*.jpg")).write_bytes(b"stale")
+    assert main(["analyze", str(output), "--agent-response", str(response)]) == 1

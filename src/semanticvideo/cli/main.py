@@ -407,7 +407,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if output and source and source.resolve() == output.resolve():
             raise ValueError("output cannot replace source media")
         if args.command in {"embed", "index"} and any(
-            p.resolve() == output.resolve() for p in args.manifest
+            p.resolve() == args.output.resolve() for p in args.manifest
         ):
             raise ValueError("index cannot replace a manifest")
         if args.command in ("verify", "relink"):
