@@ -49,12 +49,14 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
         )
     for moment in document.moments:
         text = " ".join(
-            (
-                moment.summary,
-                *moment.subjects,
-                *moment.actions,
-                *moment.objects,
-                *moment.visible_text,
+            dict.fromkeys(
+                (
+                    moment.summary,
+                    *moment.subjects,
+                    *moment.actions,
+                    *moment.objects,
+                    *moment.visible_text,
+                )
             )
         )
         rows.append(_record(document, moment.id, "moment", text, moment.time_range))

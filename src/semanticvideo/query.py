@@ -13,7 +13,7 @@ def ask(
 ) -> dict[str, JsonValue]:
     terms = re.sub(
         r"\b(?:when|where|what|show|me|is|the|in|video|does|appear|find|are|there)\b"
-        r"|视频里|什么时候|有没有|出现|哪里|在哪|请找出|[\uff1f?]",
+        r"|视频里|什么时候|几秒|有没有|出现|哪里|在哪|请找出|[\uff1f?]",
         " ",
         question,
         flags=re.I,
@@ -38,8 +38,18 @@ def ask(
                 "score": h.score,
             }
         )
+    answer = None
+    if evidence:
+        first = hits[0].record
+        answer = first.text
+        if re.search(r"\bwhen\b|什么时候|几秒", question, re.I) and first.time_range:
+            span = first.time_range
+            answer = (
+                f"{span.start.seconds:.3f} - "
+                f"{float(span.end_fraction):.3f} s · {answer}"
+            )
     return {
-        "answer": hits[0].record.text if evidence else None,
+        "answer": answer,
         "status": "matches" if evidence else "unknown",
         "evidence": evidence,
     }

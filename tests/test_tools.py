@@ -156,3 +156,10 @@ def test_association() -> None:
     )
     assert len(out.entities) == len(doc.entities) + 3
     assert len(out.annotations) == len(doc.annotations) + 4
+
+
+def test_when_answer() -> None:
+    from semanticvideo.query import ask
+
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    assert str(ask(doc, "When does Shibuya appear?")["answer"]).startswith("41.200")
