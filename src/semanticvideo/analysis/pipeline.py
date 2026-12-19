@@ -17,6 +17,7 @@ from semanticvideo import __version__
 from semanticvideo.analysis.cache import ShotCache
 from semanticvideo.analysis.engine import Engine
 from semanticvideo.analysis.events import visual_changes
+from semanticvideo.analysis.movement import movement, scan_motion
 from semanticvideo.analysis.registry import StageGraph
 from semanticvideo.analysis.relations import (
     _duplicate_groups,
@@ -65,6 +66,7 @@ from semanticvideo.schema import (
     CapabilityReport,
     CapabilityStatus,
     Checksum,
+    ClaimNature,
     EditingSignals,
     EditorialAnnotation,
     Evidence,
@@ -74,6 +76,8 @@ from semanticvideo.schema import (
     MediaInfo,
     Provenance,
     ProvenanceSource,
+    QualityAnnotation,
+    QualityMetrics,
     RationalTime,
     SceneAnnotation,
     SceneInfo,
@@ -220,6 +224,22 @@ def analyze_video(
         if isinstance(describer, AgentResponseProvider)
         else {}
     )
+    motion_data: list[tuple[int, int, float]] = []
+    if interval_seconds is not None:
+
+        def preview() -> list[tuple[int, int, float]]:
+            return scan_motion(media_path, ffmpeg_executable, timeout_seconds)
+
+        motion_data = (
+            checkpoints.stage(
+                "translation",
+                ffmpeg_executable,
+                TypeAdapter(list[tuple[int, int, float]]),
+                preview,
+            )
+            if checkpoints
+            else preview()
+        )
     engine = Engine(
         describer,
         language,
@@ -476,6 +496,7 @@ def analyze_video(
             )
 
     for item in observations:
+        motion, stability, direction = movement(motion_data, item.time_range)
         scene_id = f"annotation.scene.{item.index:04d}"
         editorial_id = f"annotation.editorial.{item.index:04d}"
         timestamp_value = [
@@ -520,7 +541,9 @@ def analyze_video(
                 time_range=item.time_range,
                 status=describer.status,
                 confidence=item.description.confidence,
-                provenance=(description_provenance,),
+                provenance=(description_provenance, signal_provenance)
+                if direction
+                else (description_provenance,),
                 evidence=description_evidence,
                 value=SceneInfo(
                     summary=item.description.resolved_summary,
@@ -531,7 +554,7 @@ def analyze_video(
                     visible_text=item.description.visible_text,
                     location_hint=item.description.location_hint,
                     shot_type=item.description.shot_type,
-                    camera_movement=item.description.camera_movement,
+                    camera_movement=item.description.camera_movement or direction,
                     editorial_role=item.description.editorial_role,
                 ),
             )
@@ -550,10 +573,9 @@ def analyze_video(
             )
             / 8,
         )
+        motion = max(item.frame_signals.motion_score, motion)
         interest = _unit(
-            0.55 * item.frame_signals.quality_score
-            + 0.25 * item.frame_signals.motion_score
-            + 0.20 * richness
+            0.55 * item.frame_signals.quality_score + 0.25 * motion + 0.20 * richness
         )
         usable = item.frame_signals.quality_score >= 0.25
         annotations.append(
@@ -578,7 +600,7 @@ def analyze_video(
                         f"sharpness={item.frame_signals.sharpness_score:.3f}",
                         f"clipping={item.frame_signals.clipped_fraction:.3f}",
                         f"exposure_drift={item.frame_signals.exposure_drift:.3f}",
-                        f"visual_change={item.frame_signals.motion_score:.3f}",
+                        f"visual_change={motion:.3f}",
                     ),
                     warnings=() if usable else ("low deterministic image quality",),
                 ),
@@ -586,6 +608,25 @@ def analyze_video(
         )
 
         annotation_ids = [scene_id, editorial_id]
+        if interval_seconds is not None:
+            quality_id = f"annotation.quality.{item.index:04d}"
+            annotations.append(
+                QualityAnnotation(
+                    id=quality_id,
+                    time_range=item.time_range,
+                    status=AnnotationStatus.MACHINE_GENERATED,
+                    claim_nature=ClaimNature.ASSESSMENT,
+                    provenance=(signal_provenance,),
+                    evidence=description_evidence,
+                    value=QualityMetrics(
+                        sharpness=item.frame_signals.sharpness_score,
+                        exposure_quality=item.frame_signals.exposure_score,
+                        stability=stability,
+                        usable=usable,
+                    ),
+                )
+            )
+            annotation_ids.append(quality_id)
         levels = audio_levels.get(item.shot_id)
         if levels is not None:
             audio_id = f"annotation.audio.{item.index:04d}"
