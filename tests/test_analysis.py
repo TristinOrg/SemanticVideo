@@ -167,6 +167,11 @@ def test_analyze_video_generates_required_editing_information(
         "audio_levels",
         "location",
     )
+    from semanticvideo.analysis.incremental import capability_gaps
+
+    assert capability_gaps(
+        document, ("actions", "moments", "visible_text", "summary")
+    ) == ("actions", "moments", "visible_text", "summary")
     assert document.media.bit_rate is None
     assert document.media.metadata == {}
     assert {relation.type for relation in document.relations} == {

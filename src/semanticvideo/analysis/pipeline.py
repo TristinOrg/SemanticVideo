@@ -535,19 +535,18 @@ def analyze_video(
         ),
         CapabilityReport(
             name="scene_descriptions",
-            status=CapabilityStatus.COMPLETE,
+            status=CapabilityStatus.PARTIAL,
             required=True,
             provider=describer.provider or describer.name,
-            analyzed_fields=(
-                "summary",
-                "environment",
-                "subjects",
-                "actions",
-                "objects",
-                "visible_text",
-                "moments",
+            analyzed_fields=("summary",),
+            message="Summaries describe sampled frames only. Missing events and text remain unknown.",
+            covered_ranges=tuple(
+                TimeRange(
+                    start=t, duration=RationalTime(value=1, rate=t.rate * 1000000)
+                )
+                for obs in observations
+                for t in obs.representative_times
             ),
-            covered_ranges=(full_range,),
         ),
         CapabilityReport(
             name="editing_signals", status=CapabilityStatus.COMPLETE, required=True
