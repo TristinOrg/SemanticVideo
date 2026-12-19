@@ -5,9 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import Collection
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from fractions import Fraction
 from pathlib import Path
 from typing import cast
 
@@ -16,6 +14,11 @@ from pydantic import JsonValue
 from semanticvideo import __version__
 from semanticvideo.analysis.cache import ShotCache
 from semanticvideo.analysis.engine import Engine
+from semanticvideo.analysis.relations import (
+    _duplicate_groups,
+    _infer_relations,
+    _ShotObservation,
+)
 from semanticvideo.analysis.shots import (
     adaptive_representative_times,
     build_shot_ranges,
@@ -25,19 +28,18 @@ from semanticvideo.analysis.shots import (
 )
 from semanticvideo.analysis.signals import (
     AudioLevels,
-    FrameSignals,
     analyze_representative_frames,
-    hash_similarity,
     location_from_metadata,
     measure_audio_levels,
     recommended_range,
 )
+from semanticvideo.analysis.summaries import _moments, _speech_annotations, _summaries
 from semanticvideo.analysis.transcription import (
     Transcriber,
     TranscriptResult,
     extract_audio,
 )
-from semanticvideo.analysis.types import ShotDescriber, ShotDescription
+from semanticvideo.analysis.types import ShotDescriber
 from semanticvideo.errors import VideoAnalysisError
 from semanticvideo.media import inspect_media
 from semanticvideo.media.ffprobe import run_ffprobe
@@ -67,35 +69,14 @@ from semanticvideo.schema import (
     SceneInfo,
     Segment,
     SegmentKind,
-    SegmentRelation,
-    SegmentRelationType,
-    SemanticMoment,
-    SemanticSummary,
     SemanticVideoDocument,
-    SpeechAnnotation,
-    SpeechInfo,
-    SpeechWord,
     Stream,
-    SummaryLevel,
     TimeRange,
     VideoStream,
 )
 from semanticvideo.storage import fingerprint as _sha256
 
 INCLUDE_CHOICES = frozenset({"technical", "metadata", "checksum", "raw"})
-
-
-@dataclass(frozen=True)
-class _ShotObservation:
-    index: int
-    time_range: TimeRange
-    representative_times: tuple[RationalTime, ...]
-    description: ShotDescription
-    frame_signals: FrameSignals
-
-    @property
-    def shot_id(self) -> str:
-        return f"shot.{self.index:04d}"
 
 
 def analyze_video(
@@ -596,192 +577,6 @@ def analyze_video(
         summaries=_summaries(observations, media.duration),
         extensions=extensions,
     )
-
-
-def _summaries(
-    observations: list[_ShotObservation], duration: RationalTime
-) -> tuple[SemanticSummary, ...]:
-    shot_summaries = tuple(
-        SemanticSummary(
-            id=f"summary.shot.{item.index:04d}",
-            level=SummaryLevel.SHOT,
-            text=item.description.resolved_summary,
-            time_range=item.time_range,
-            confidence=item.description.confidence,
-        )
-        for item in observations
-    )
-    video_text = " ".join(
-        dict.fromkeys(item.description.resolved_summary for item in observations)
-    )
-    video = SemanticSummary(
-        id="summary.video",
-        level=SummaryLevel.VIDEO,
-        text=video_text,
-        time_range=TimeRange(start=RationalTime(value=0, rate=1), duration=duration),
-        child_ids=tuple(item.id for item in shot_summaries),
-    )
-    return (video, *shot_summaries)
-
-
-def _moments(observations: list[_ShotObservation]) -> tuple[SemanticMoment, ...]:
-    moments: list[SemanticMoment] = []
-    for observation in observations:
-        for index, moment in enumerate(observation.description.moments, 1):
-            moments.append(
-                SemanticMoment(
-                    id=f"moment.{observation.index:04d}.{index:02d}",
-                    time_range=moment.time_range,
-                    summary=moment.summary,
-                    subjects=moment.subjects,
-                    actions=moment.actions,
-                    objects=moment.objects,
-                    visible_text=moment.visible_text,
-                    parent_segment_id=observation.shot_id,
-                    confidence=moment.confidence,
-                )
-            )
-    return tuple(moments)
-
-
-def _speech_annotations(
-    transcript: TranscriptResult,
-    media_end: Fraction,
-    generated_at: datetime,
-    generator: GeneratorInfo,
-    source: ProvenanceSource,
-    status: AnnotationStatus,
-) -> tuple[SpeechAnnotation, ...]:
-    annotations: list[SpeechAnnotation] = []
-    provenance = Provenance(
-        source=source,
-        generated_at=generated_at,
-        generator=generator,
-    )
-    for index, segment in enumerate(transcript.segments, start=1):
-        start = max(Fraction(0), Fraction(str(segment.start_seconds)))
-        end = min(media_end, Fraction(str(segment.end_seconds)))
-        if end <= start:
-            continue
-        segment_range = TimeRange(
-            start=_fraction_time(start), duration=_fraction_time(end - start)
-        )
-        words: list[SpeechWord] = []
-        for word in segment.words:
-            word_start = Fraction(str(word.start_seconds))
-            word_end = Fraction(str(word.end_seconds))
-            if not (start <= word_start < word_end <= end):
-                continue
-            words.append(
-                SpeechWord(
-                    text=word.text,
-                    time_range=TimeRange(
-                        start=_fraction_time(word_start),
-                        duration=_fraction_time(word_end - word_start),
-                    ),
-                    confidence=word.confidence,
-                )
-            )
-        annotations.append(
-            SpeechAnnotation(
-                id=f"annotation.speech.{index:04d}",
-                time_range=segment_range,
-                confidence=segment.confidence,
-                status=status,
-                provenance=(provenance,),
-                tags=(f"speaker:{segment.speaker}",) if segment.speaker else (),
-                value=SpeechInfo(
-                    text=segment.text,
-                    language=transcript.language,
-                    words=tuple(words),
-                ),
-            )
-        )
-    return tuple(annotations)
-
-
-def _fraction_time(value: Fraction) -> RationalTime:
-    return RationalTime(value=value.numerator, rate=value.denominator)
-
-
-def _infer_relations(
-    observations: list[_ShotObservation],
-) -> tuple[SegmentRelation, ...]:
-    relations: list[SegmentRelation] = []
-    relation_index = 1
-    for left_index, left in enumerate(observations):
-        for right in observations[left_index + 1 :]:
-            semantic = _semantic_similarity(left.description, right.description)
-            visual = hash_similarity(
-                left.frame_signals.average_hash, right.frame_signals.average_hash
-            )
-            if right.index == left.index + 1 and semantic >= 0.35:
-                relations.append(
-                    SegmentRelation(
-                        id=f"relation.{relation_index:04d}",
-                        type=SegmentRelationType.SAME_SCENE,
-                        source_segment_id=left.shot_id,
-                        target_segment_id=right.shot_id,
-                        confidence=semantic,
-                        reasons=("overlapping structured visual semantics",),
-                    )
-                )
-                relation_index += 1
-            if semantic >= 0.6 and visual >= 0.96:
-                relations.append(
-                    SegmentRelation(
-                        id=f"relation.{relation_index:04d}",
-                        type=SegmentRelationType.DUPLICATE,
-                        source_segment_id=left.shot_id,
-                        target_segment_id=right.shot_id,
-                        confidence=(semantic + visual) / 2,
-                        reasons=(
-                            "high representative-frame similarity",
-                            "high structured-semantic overlap",
-                        ),
-                    )
-                )
-                relation_index += 1
-    return tuple(relations)
-
-
-def _duplicate_groups(relations: tuple[SegmentRelation, ...]) -> dict[str, str]:
-    parents: dict[str, str] = {}
-
-    def find(item: str) -> str:
-        parents.setdefault(item, item)
-        while parents[item] != item:
-            parents[item] = parents[parents[item]]
-            item = parents[item]
-        return item
-
-    for relation in relations:
-        if relation.type is not SegmentRelationType.DUPLICATE:
-            continue
-        left = find(relation.source_segment_id)
-        right = find(relation.target_segment_id)
-        parents[right] = left
-    roots = sorted({find(item) for item in parents})
-    root_names = {root: f"duplicate.{index:04d}" for index, root in enumerate(roots, 1)}
-    return {item: root_names[find(item)] for item in parents}
-
-
-def _semantic_similarity(left: ShotDescription, right: ShotDescription) -> float:
-    left_values = _semantic_values(left)
-    right_values = _semantic_values(right)
-    if not left_values and not right_values:
-        return 0.0
-    return len(left_values & right_values) / len(left_values | right_values)
-
-
-def _semantic_values(description: ShotDescription) -> set[str]:
-    values = (
-        *description.environment,
-        *description.subjects,
-        *description.actions,
-        *description.objects,
-    )
-    return {value.casefold() for value in values}
 
 
 def _automated_provenance(
