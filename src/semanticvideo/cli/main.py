@@ -309,6 +309,11 @@ def build_parser() -> argparse.ArgumentParser:
         "duplicates", help="Find identical files by content."
     )
     duplicates_parser.add_argument("paths", type=Path, nargs="+")
+    focus = commands.add_parser("focus", help="Inspect only a source interval.")
+    focus.add_argument("manifest", type=Path)
+    focus.add_argument("--start", type=_non_negative_float, required=True)
+    focus.add_argument("--duration", type=_positive_float, required=True)
+    focus.add_argument("--count", type=_frame_count, default=3)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -461,6 +466,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             from semanticvideo.library import duplicates
 
             print(json.dumps(duplicates(args.paths)))
+            return 0
+        if args.command == "focus":
+            from semanticvideo.analysis.focus import inspect_range
+
+            span = _optional_range(args.start, args.duration)
+            assert span is not None
+            print(
+                json.dumps(
+                    inspect_range(_read_document(args.manifest), span, count=args.count)
+                )
+            )
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

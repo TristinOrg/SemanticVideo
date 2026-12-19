@@ -62,3 +62,15 @@ def test_inspect_synthetic_video(
         "video",
         "audio",
     ]
+
+    from datetime import UTC, datetime
+
+    from semanticvideo.schema import SemanticVideoDocument
+
+    doc = SemanticVideoDocument(
+        document_id="d", generated_at=datetime.now(UTC), media=media
+    )
+    manifest = tmp_path / "clip.semantic.json"
+    manifest.write_bytes(doc.model_dump_json().encode())
+    assert main(["focus", str(manifest), "--start", "0", "--duration", "0.32"]) == 0
+    assert len(json.loads(capsys.readouterr().out)) == 3
