@@ -94,9 +94,38 @@ def test_inspect_synthetic_video(
     assert main(["verify", str(offline)]) == 0
 
     second = tmp_path / "other.semantic.json"
-    first = SemanticVideoDocument.model_validate_json(offline.read_bytes())
-    second.write_bytes(
-        first.model_copy(update={"document_id": "doc.other"}).model_dump_json().encode()
+    silent = tmp_path / "silent.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=192x108:rate=30",
+            "-t",
+            "0.4",
+            "-c:v",
+            "mpeg4",
+            str(silent),
+        ],
+        check=True,
+    )
+    assert (
+        main(
+            [
+                "analyze",
+                str(silent),
+                "--provider",
+                "offline",
+                "--include",
+                "checksum",
+                "-o",
+                str(second),
+            ]
+        )
+        == 0
     )
     story = tmp_path / "story.mp4"
     assert (
