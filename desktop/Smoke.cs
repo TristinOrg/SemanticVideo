@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -34,6 +35,81 @@ class Smoke {
         for (int n = 0; n < 1100 && !button.IsEnabled; n++)
             await System.Threading.Tasks.Task.Delay(100);
         if (!button.IsEnabled) throw new TimeoutException();
+    }
+
+
+    static void Click(Window w, string name) {
+        ((Button)w.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    static async Task WaitUntil(Func<bool> success,string stage) {
+        for (int i = 0; i < 200 && !success(); i++) await Task.Delay(50);
+        if (!success()) throw new TimeoutException("History did not refresh at " + stage + ".");
+    }
+
+    static async Task CheckHistory(Type type, string saved) {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var reopened = Activator.CreateInstance(type,flags,null,new object[]{saved},null);
+        var root = type.GetField("root",flags);
+        root.SetValue(reopened,Path.GetFullPath("results"));
+        var w = (Window)type.GetField("window",flags).GetValue(reopened);
+        w.ShowInTaskbar = false;
+        w.ShowActivated = false;
+        w.Left = -5000;
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        w.Show();
+        var list = (ListBox)w.FindName("HistoryJobs");
+        var frames = (ListBox)w.FindName("Frames");
+        var search = (TextBox)w.FindName("Search");
+        var preview = (Image)w.FindName("Preview");
+        Click(w,"HistoryButton");
+        await WaitUntil(() => list.Items.Count == 2, "reopen");
+        if (frames.Items.Count == 0 || preview.Source == null || !((Button)w.FindName("Report")).IsEnabled
+            || type.GetField("localWorker",flags).GetValue(reopened) != null)
+            throw new InvalidDataException("History must show saved frames without starting inference.");
+        Snapshot(w,"history");
+        Click(w,"HistoryButton");
+        if (((ListBox)w.FindName("Jobs")).Items.Count != 0) throw new InvalidDataException("Queue contaminated");
+        var fixtures = Path.GetFullPath("history-fixtures");
+        root.SetValue(reopened,fixtures);
+        var folder = Directory.CreateDirectory(Path.Combine(fixtures,"missing-source")).FullName;
+        var bad = Directory.CreateDirectory(Path.Combine(fixtures,"damaged")).FullName;
+        File.WriteAllText(Path.Combine(bad,"video.semantic.json"),"{");
+        string fixture = @"{
+          'media':{'uri':'C:/missing/旅行.mp4','duration':{'value':4,'rate':1},
+                     'streams':[{'kind':'video','width':320,'height':240}]},
+          'artifacts':[{'type':'representative_frame','id':'image.1','uri':'../123.jpg',
+                        'time_range':{'start':{'value':5,'rate':2}}}],
+          'annotations':[
+            {'kind':'scene','time_range':{'start':{'value':0,'rate':1},'duration':{'value':2,'rate':1}},
+             'value':{'summary':'街道'}},
+            {'kind':'scene','time_range':{'start':{'value':2,'rate':1},'duration':{'value':2,'rate':1}},
+             'evidence':[{'artifact_id':'image.1'}],'value':{'summary':'特写','subjects':['汽车']}},
+            {'kind':'speech','time_range':{'start':{'value':2,'rate':1},'duration':{'value':1,'rate':1}},
+             'value':{'text':'抵达机场'}}
+          ]}";
+        File.WriteAllText(Path.Combine(folder,"video.semantic.json"),fixture.Replace('\'','"'));
+        Click(w,"HistoryButton");
+        await WaitUntil(() => frames.Items.Count == 2, "fixture");
+        if (list.Items.Count != 1 || !((TextBlock)w.FindName("HistoryCount")).Text.Contains("跳过 1"))
+            throw new InvalidDataException("Corrupt history must be skipped");
+        search.Text = "旅行 汽车 机场";
+        await WaitUntil(() => frames.Items.Count == 1, "narrow");
+        var caption = ((TextBlock)w.FindName("Caption")).Text;
+        if (preview.Source != null || !caption.Contains("00:00:02.5") || !caption.Contains("机场")
+             || ((Button)w.FindName("Report")).IsEnabled)
+            throw new InvalidDataException("Wrong search hit or unsafe evidence");
+        var imagePath = type.Assembly.GetType("History",true).GetMethod("ImagePath");
+        foreach (var path in new string[]{@"..\123.jpg", @"\\host\share\123.jpg", "C:/123.jpg", "data:foo.jpg"})
+            if (imagePath.Invoke(null,new object[]{folder,path}) != null) throw new InvalidDataException("Unsafe JPEG path");
+        search.Text = "无匹配片段";
+        await WaitUntil(() => list.Items.Count == 0, "no matches");
+        search.Clear();
+        await WaitUntil(() => frames.Items.Count == 2, "clear");
+        Click(w,"Refresh");
+        Click(w,"HistoryButton");
+        w.Close();
+        Console.WriteLine("History checks passed.");
     }
 
     static int Check(string[] args) {
@@ -134,7 +210,7 @@ class Smoke {
             list.SelectedIndex = 2;
         }));
         Process firstWorker = null;
-        timer.Tick += delegate {
+        timer.Tick += async delegate {
             if (clock.Elapsed.TotalSeconds > 200) { app.Shutdown(3); return; }
             if (Status(list.Items[2]) == "分析失败" || Status(list.Items[3]) == "分析失败") {
                 app.Shutdown(17);
@@ -149,6 +225,8 @@ class Smoke {
             }
             if (!Status(list.Items[3]).StartsWith("已完成")) return;
             if (firstWorker != worker || worker.HasExited) { app.Shutdown(16); return; }
+            timer.Stop();
+            await CheckHistory(type,saved);
             foreach (var item in list.Items) Console.WriteLine(Status(item));
             Snapshot(w,"finish");
             Console.WriteLine(((TextBlock)w.FindName("Summary")).Text);
