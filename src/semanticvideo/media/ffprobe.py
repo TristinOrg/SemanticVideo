@@ -46,10 +46,16 @@ def run_ffprobe(
     *,
     executable: str = "ffprobe",
     timeout_seconds: float = 60,
+    local_containers_only: bool = False,
 ) -> dict[str, Any]:
     """Run ffprobe without a shell and return its decoded JSON object."""
 
-    command = [executable, *FFPROBE_ARGUMENTS, str(path)]
+    options = (
+        ["-format_whitelist", "mov,matroska,avi,mpeg,mpegts,flv,asf"]
+        if local_containers_only
+        else []
+    )
+    command = [executable, *FFPROBE_ARGUMENTS, *options, str(path)]
     try:
         completed = subprocess.run(
             command,
@@ -85,6 +91,7 @@ def inspect_media(
     *,
     executable: str = "ffprobe",
     timeout_seconds: float = 60,
+    local_containers_only: bool = False,
 ) -> MediaInfo:
     """Inspect one local media file and return validated technical metadata."""
 
@@ -96,6 +103,7 @@ def inspect_media(
         media_path,
         executable=executable,
         timeout_seconds=timeout_seconds,
+        local_containers_only=local_containers_only,
     )
     stat = media_path.stat()
     return parse_ffprobe_json(

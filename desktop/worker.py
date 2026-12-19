@@ -101,13 +101,19 @@ def analyze(source, folder, config, session):
     from vision import SpeechEndpoint
 
     subtitles = next(
-        (p for ext in (".srt", ".vtt") if (p := source.with_suffix(ext)).is_file()),
+        (
+            p
+            for ext in (".srt", ".vtt")
+            if not (p := source.with_suffix(ext)).is_symlink() and p.is_file()
+        ),
         None,
     )
+    cache = folder.parent / ".semanticvideo.sqlite"
     result = analyze_video(
         source,
         describer=DesktopDescriber(config, session),
         language="zh",
+        local_containers_only=True,
         subtitles=subtitles,
         transcriber=SpeechEndpoint(config)
         if config.get("speech") and not subtitles
@@ -120,9 +126,7 @@ def analyze(source, folder, config, session):
         artifact_uri_base=folder,
         ffprobe_executable=str(tools / "ffprobe.exe"),
         ffmpeg_executable=str(tools / "ffmpeg.exe"),
-        cache_path=None
-        if config.get("noCache")
-        else folder.parent / ".semanticvideo.sqlite",
+        cache_path=None if config.get("noCache") or cache.is_symlink() else cache,
         progress=progress,
     )
     if result.edit_plans:
@@ -153,7 +157,9 @@ def analyze(source, folder, config, session):
         else ""
     )
     run.parameters["backend"] = backend
-    run.parameters["cache_enabled"] = not config.get("noCache", False)
+    run.parameters["cache_enabled"] = not (
+        config.get("noCache", False) or cache.is_symlink()
+    )
     (folder / "video.semantic.json").write_text(
         result.model_dump_json(exclude_none=True), encoding="utf8"
     )

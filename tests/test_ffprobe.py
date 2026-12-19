@@ -274,3 +274,15 @@ def test_inspect_media_adds_filesystem_identity(
     assert media.modified_at is not None
     assert media.id.startswith("asset.")
     assert inspect_media(media_path).id == media.id
+
+
+def test_local_container_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+
+    def capture(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        formats = args[args.index("-format_whitelist") + 1].split(",")
+        assert "mov" in formats and "hls" not in formats and "concat" not in formats
+        return subprocess.CompletedProcess(args, 0, "{}", "")
+
+    monkeypatch.setattr(subprocess, "run", capture)
+    assert run_ffprobe(Path("video.mp4"), local_containers_only=True) == {}

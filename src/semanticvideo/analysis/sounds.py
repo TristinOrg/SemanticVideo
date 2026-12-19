@@ -57,6 +57,8 @@ def classify(
             "error",
             "-ss",
             str(offset),
+            "-protocol_whitelist",
+            "file,pipe",
             "-i",
             str(source),
             "-t",

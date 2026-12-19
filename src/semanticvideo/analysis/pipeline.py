@@ -128,6 +128,7 @@ def analyze_video(
     refresh_missing: tuple[str, ...] = (),
     rough_cut_seconds: float | None = None,
     sample_limit: int | None = None,
+    local_containers_only: bool = False,
     progress: Callable[[int, int], None] | None = None,
     artifact_uri_base: Path | None = None,
 ) -> SemanticVideoDocument:
@@ -154,6 +155,7 @@ def analyze_video(
     inspected = inspect_media(
         media_path,
         executable=ffprobe_executable,
+        local_containers_only=local_containers_only,
         timeout_seconds=timeout_seconds,
     )
     checkpoints = ShotCache(cache_path, media_path) if cache_path else None
@@ -864,6 +866,7 @@ def analyze_video(
         raw = run_ffprobe(
             media_path,
             executable=ffprobe_executable,
+            local_containers_only=local_containers_only,
             timeout_seconds=timeout_seconds,
         )
         extensions["org.semanticvideo.ffprobe"] = cast(JsonValue, raw)

@@ -76,6 +76,7 @@ def verify(runtime, clip, base):
                 "provider": "compatible" if case == "reject" else case,
                 "model": case,
                 "limit": 2,
+                "noCache": True,
                 "key": "fixture-secret",
             }
             result = subprocess.run(
@@ -104,6 +105,10 @@ def verify(runtime, clip, base):
             assert result.returncode == 0, result.stderr
             manifest = (folder / "video.semantic.json").read_text(encoding="utf8")
             assert config["key"] not in manifest and address not in manifest
+            assert not json.loads(manifest)["analysis_runs"][0]["parameters"][
+                "cache_enabled"
+            ]
+            assert not (base / ".semanticvideo.sqlite").exists()
             items = [
                 a
                 for a in json.loads(manifest)["annotations"]
