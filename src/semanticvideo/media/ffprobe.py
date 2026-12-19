@@ -30,6 +30,8 @@ from semanticvideo.schema.media import (
 from semanticvideo.schema.time import RationalRate, RationalTime
 
 FFPROBE_ARGUMENTS = (
+    "-protocol_whitelist",
+    "file,pipe",
     "-v",
     "error",
     "-print_format",

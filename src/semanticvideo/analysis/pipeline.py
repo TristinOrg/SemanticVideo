@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from fractions import Fraction
@@ -30,6 +30,7 @@ from semanticvideo.analysis.shots import (
     detect_shot_boundaries,
     extract_batch,
     extract_frame,
+    interval_ranges,
     motion_samples,
     motion_scores,
     representative_times,
@@ -117,6 +118,9 @@ def analyze_video(
     rpm: float | None = None,
     max_requests: int | None = None,
     cache_path: Path | None = None,
+    interval_seconds: float | None = None,
+    sample_limit: int | None = None,
+    progress: Callable[[int, int], None] | None = None,
     artifact_uri_base: Path | None = None,
 ) -> SemanticVideoDocument:
     """Generate one reusable, time-aligned SemanticVideo JSON document."""
@@ -168,11 +172,17 @@ def analyze_video(
         minimum_duration=minimum_shot_duration,
     )
 
+    cuts = tuple(r.start_fraction for r in ranges[1:])
+    if interval_seconds is not None:
+        ranges = interval_ranges(media.duration, cuts, interval_seconds, sample_limit)
+        frames_per_shot = 1
     layout = {
         f"shot.{i:04d}": (
             time_range,
             (
-                adaptive_representative_times(
+                (time_range.start,)
+                if interval_seconds is not None
+                else adaptive_representative_times(
                     time_range,
                     minimum_count=frames_per_shot,
                     maximum_interval_seconds=maximum_frame_interval_seconds,
@@ -351,7 +361,12 @@ def analyze_video(
             )
             if len(pending) >= workers:
                 observations.append(pending.pop(0).result())
-        observations.extend(job.result() for job in pending)
+                if progress:
+                    progress(len(observations), len(ranges))
+        for job in pending:
+            observations.append(job.result())
+            if progress:
+                progress(len(observations), len(ranges))
         if transcriber is not None:
 
             def transcribe(provider: Transcriber = transcriber) -> TranscriptResult:
@@ -783,6 +798,10 @@ def analyze_video(
         completed_at=completed_at,
         capabilities=tuple(item.name for item in capabilities),
         parameters={
+            "interval_seconds": interval_seconds,
+            "model": describer.model,
+            "samples": len(ranges),
+            "detected_cuts_seconds": [float(c) for c in cuts],
             "stages": list(results),
             "scene_threshold": scene_threshold,
             "minimum_shot_duration": minimum_shot_duration,

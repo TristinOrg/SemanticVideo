@@ -149,6 +149,8 @@ def measure_audio_levels(
         f"{float(time_range.start_fraction):.6f}",
         "-t",
         f"{float(time_range.duration_fraction):.6f}",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(path),
         "-vn",

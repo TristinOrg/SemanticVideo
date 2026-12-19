@@ -32,6 +32,8 @@ def detect_shot_boundaries(
         "-hide_banner",
         "-v",
         "info",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(path),
         "-an",
@@ -135,6 +137,8 @@ def extract_frame(
         "-y",
         "-ss",
         seconds,
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(path),
         "-frames:v",
@@ -204,6 +208,8 @@ def extract_batch(
         "-y",
         "-ss",
         f"{float(start):.9f}",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(path),
         "-filter_complex",
@@ -243,6 +249,8 @@ def motion_scores(
         "-nostdin",
         "-v",
         "error",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(path),
         "-an",
@@ -300,3 +308,30 @@ def motion_samples(
         else:
             selected.append(t if a <= t.fraction < b else _time((a + b) / 2))
     return tuple(selected)
+
+
+def interval_ranges(
+    duration: RationalTime,
+    cuts: tuple[Fraction, ...],
+    interval: float,
+    limit: int | None = None,
+) -> tuple[TimeRange, ...]:
+    """Preserve hard cuts, subdivide long takes and spread a remote frame cap."""
+    if not 0.5 <= interval <= 300 or (limit is not None and limit < 1):
+        raise ValueError("invalid interval or sample limit")
+    step = Fraction(str(interval))
+    end = duration.fraction
+    starts = []
+    for a, b in pairwise((Fraction(0), *cuts, end)):
+        t = a
+        while t < b:
+            starts.append(t)
+            t += step
+            if b - t < Fraction(1, 5):
+                break
+    if limit and len(starts) > limit:
+        starts = [starts[i * len(starts) // limit] for i in range(limit)]
+    return tuple(
+        TimeRange(start=_time(a), duration=_time(b - a))
+        for a, b in pairwise([*starts, end])
+    )

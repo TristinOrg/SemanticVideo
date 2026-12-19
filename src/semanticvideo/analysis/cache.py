@@ -64,8 +64,10 @@ class ShotCache:
         data = [
             __version__,
             self.source,
-            shot,
-            span.model_dump(),
+            None
+            if getattr(provider, "frame_only", False)
+            else (shot, span.model_dump()),
+            getattr(provider, "cache_namespace", None),
             provider.name,
             provider.version,
             provider.provider,

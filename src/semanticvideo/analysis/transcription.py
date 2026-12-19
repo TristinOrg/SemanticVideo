@@ -81,6 +81,8 @@ def extract_audio(
         "-v",
         "error",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(path),
         "-vn",

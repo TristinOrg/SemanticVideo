@@ -37,6 +37,8 @@ def estimate_bpm(music: Path) -> float:
             "-v",
             "error",
             "-nostdin",
+            "-protocol_whitelist",
+            "file,pipe",
             "-i",
             str(music),
             "-t",
