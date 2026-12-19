@@ -214,3 +214,21 @@ def extract_batch(
     _run_ffmpeg(cmd, "batch extraction", timeout_seconds)
     if any(not p.is_file() or not p.stat().st_size for p in outputs):
         raise FFmpegExecutionError("batch extraction", 0, "missing frames")
+
+
+def change_samples(
+    span: TimeRange,
+    base: tuple[RationalTime, ...],
+    changes: tuple[Fraction, ...],
+    limit: int = 9,
+) -> tuple[RationalTime, ...]:
+    """Prioritize the least represented change points within a fixed budget."""
+    chosen = {t.fraction for t in base}
+    candidates = {
+        c for c in changes if span.start_fraction < c < span.end_fraction
+    } - chosen
+    while len(chosen) < limit and candidates:
+        point = max(candidates, key=lambda c: (min(abs(c - t) for t in chosen), -c))
+        candidates.remove(point)
+        chosen.add(point)
+    return tuple(_time(t) for t in sorted(chosen))

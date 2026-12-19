@@ -413,3 +413,16 @@ def test_long_summary_has_chapter_links() -> None:
     summaries = _summaries(items, t(17))
     assert len(summaries[0].child_ids) == 3
     assert summaries[3].time_range.end_fraction == 17
+
+
+def test_change_sampling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "a"
+    source.write_bytes(b"video")
+    configure_pipeline(monkeypatch, source)
+    monkeypatch.setattr(
+        pipeline,
+        "detect_shot_boundaries",
+        lambda *a, **kw: (Fraction(1),) if kw["threshold"] < 0.2 else (),
+    )
+    doc = pipeline.analyze_video(source, describer=StubDescriber(), dynamic_frames=True)
+    assert 1 in [t.fraction for t in doc.segments[0].representative_times]

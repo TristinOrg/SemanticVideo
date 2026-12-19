@@ -23,6 +23,7 @@ from semanticvideo.analysis.relations import (
 from semanticvideo.analysis.shots import (
     adaptive_representative_times,
     build_shot_ranges,
+    change_samples,
     detect_shot_boundaries,
     extract_frame,
     representative_times,
@@ -95,6 +96,7 @@ def analyze_video(
     transcriber: Transcriber | None = None,
     transcript: TranscriptResult | None = None,
     imported_location: LocationInfo | None = None,
+    dynamic_frames: bool = False,
     adaptive_frames: bool = False,
     maximum_frame_interval_seconds: float = 8.0,
     evidence_directory: Path | None = None,
@@ -148,6 +150,17 @@ def analyze_video(
         )
         for i, time_range in enumerate(ranges, 1)
     }
+    if dynamic_frames:
+        changes = detect_shot_boundaries(
+            media_path,
+            executable=ffmpeg_executable,
+            threshold=scene_threshold / 3,
+            timeout_seconds=timeout_seconds,
+        )
+        layout = {
+            key: (span, change_samples(span, times, changes))
+            for key, (span, times) in layout.items()
+        }
     from semanticvideo.providers.agent import AgentResponseProvider
 
     prepared = (
@@ -581,6 +594,7 @@ def analyze_video(
             "scene_threshold": scene_threshold,
             "minimum_shot_duration": minimum_shot_duration,
             "frames_per_shot": frames_per_shot,
+            "dynamic_frames": dynamic_frames,
             "adaptive_frames": adaptive_frames,
             "maximum_frame_interval_seconds": maximum_frame_interval_seconds,
             "language": language,

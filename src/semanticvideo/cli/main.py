@@ -92,6 +92,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         help="Concurrent visual requests for thread-safe providers.",
     )
+    analyze_parser.add_argument(
+        "--dynamic-frames",
+        action="store_true",
+        help="Sample within-shot visual changes.",
+    )
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -382,6 +387,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 imported_location=(
                     agent_response.location if agent_response is not None else None
                 ),
+                dynamic_frames=args.dynamic_frames,
                 adaptive_frames=args.adaptive_frames,
                 maximum_frame_interval_seconds=args.maximum_frame_interval,
                 evidence_directory=args.evidence_dir,
