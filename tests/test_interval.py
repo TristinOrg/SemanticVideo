@@ -53,6 +53,9 @@ class Fixture:
 
 def test_structure_and_windows() -> None:
     assert parse_scene("legacy").summary == "legacy"
+    for bad in ("", "[]", "null", "{}", '{"summary":"   "}', '{"summary":42}'):
+        with pytest.raises(ValueError):
+            parse_scene(bad)
     assert parse_scene(
         '```json\n{"summary":"cup","objects":["cup","cup",null]}\n```'
     ).objects == ("cup",)
@@ -137,6 +140,9 @@ def test_profile(tmp_path: Path) -> None:
 
     doc = run()
     assert progress == [1, 2]
+    coverage = {c.name: c for c in doc.capabilities}
+    assert coverage["scene.actions"].status == "partial"
+    assert coverage["scene.location_hint"].status == "omitted"
     assert len(doc.entities) == 2
     assert doc.edit_plans and doc.moments and len(doc.summaries) == 4
     assert all((tmp_path / a.uri).is_file() for a in doc.artifacts)
@@ -152,6 +158,10 @@ def test_profile(tmp_path: Path) -> None:
     )
     cues.write_text("bad")
     again = run()
+    assert (
+        next(c.status for c in again.capabilities if c.name == "scene.location_hint")
+        == "omitted"
+    )
     assert again.analysis_runs[0].parameters["cache_hits"] == 2
     assert any(
         c.name == "transcript" and c.status == "failed" for c in again.capabilities
@@ -161,3 +171,35 @@ def test_profile(tmp_path: Path) -> None:
     assert run(("actions",)).analysis_runs[0].parameters["description_calls"] == 2
     with pytest.raises(ValueError):
         run(("nonsense",))
+
+
+def test_bad_fields_survive_cache_round_trip(tmp_path: Path) -> None:
+    from semanticvideo.analysis.cache import ShotCache
+
+    source = tmp_path / "input"
+    source.write_bytes(b"video")
+    cache = ShotCache(tmp_path / "cache", source)
+    desc = parse_scene(
+        json.dumps(
+            {
+                "summary": "station",
+                "actions": [],
+                "objects": "train",
+                "subject": None,
+                "shot_type": False,
+                "visible_text": ["车牌", "红色", "12", "KL92", "海淀站", "KL92"],
+                "location_hint": "海淀",
+            }
+        )
+    )
+    cache.write("sample", desc)
+    saved = cache.read("sample")
+    assert saved and saved.visible_text == ("KL92", "海淀站")
+    assert saved.location_hint == "海淀"
+    assert saved._invalid_fields == {"objects", "shot_type", "visible_text"}
+    assert (
+        "actions" in saved.model_fields_set and "subjects" not in saved.model_fields_set
+    )
+    assert (
+        parse_scene('{"summary":"x","location_hint":"Beijing"}').location_hint is None
+    )
