@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Sequence
 from math import hypot, isfinite
 from pathlib import Path
 
-from semanticvideo.retrieval import SearchHit, SearchRecord
+from semanticvideo.retrieval import SearchHit, SearchRecord, search
 from semanticvideo.schema import SemanticVideoDocument
 from semanticvideo.schema._base import SemanticModel
 from semanticvideo.storage import atomic_text
@@ -80,3 +80,23 @@ def embed_frames(
         )
         result.append(Vector(record=row, model=model, values=unit(encode(path))))
     return result
+
+
+def hybrid(
+    rows: list[Vector], text: str, query: Sequence[float], model: str, limit: int = 20
+) -> list[SearchHit]:
+    """Reciprocal rank fusion keeps lexical and dense scales independent."""
+    dense = nearest(rows, query, model, limit * 3)
+    lexical = search((v.record for v in rows), text, limit=limit * 3)
+    scores: dict[tuple[str, str, str], float] = {}
+    items = {}
+    for ranking in (dense, lexical):
+        for rank, hit in enumerate(ranking, 1):
+            r = hit.record
+            key = (r.document_id, r.kind, r.source_id)
+            scores[key] = scores.get(key, 0) + 30.5 / (60 + rank)
+            items[key] = r
+    return [
+        SearchHit(record=items[k], score=scores[k])
+        for k in sorted(scores, key=lambda k: -scores[k])[:limit]
+    ]

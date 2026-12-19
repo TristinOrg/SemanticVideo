@@ -133,3 +133,10 @@ def test_visual_vectors(tmp_path: Path) -> None:
         )[0].record.kind
         == "image"
     )
+
+
+def test_hybrid() -> None:
+    from semanticvideo.vectors import embed, hybrid
+
+    rows = embed(index_document(document()), "test", lambda text: [1.0, 0.0])
+    assert hybrid(rows, "Tokyo", [1, 0], "test")[0].score == 1
