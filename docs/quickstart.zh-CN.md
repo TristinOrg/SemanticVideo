@@ -2,6 +2,12 @@
 
 一段视频对应一个 `.semantic.json` 文件。里面包含带时间位置的观察、语音、画面质量和证据引用。你可以用同一份文件搜索素材、审阅结果和生成粗剪。
 
+## Windows 离线版
+
+从 [GitHub 正式版](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) 下载 Windows x64 ZIP，完整解压后打开 Studio.html。用 Open JSON 切换清单，用 Open video 选择原片。整个过程无需启动网站或登录。
+
+要分析新视频，请将 FFmpeg 和 ffprobe 加入 PATH，再把视频拖到 Review.cmd 上。程序在原片旁新建结果目录。压缩包包含 Python 及基础依赖，不含 FFmpeg、模型权重和可选集成。实拍测试和限制见[评测记录](../benchmarks/README.md)。
+
 ## 先体验样例
 
 安装 Python 3.12+ 和 uv，在仓库根目录执行以下命令。这个步骤无需模型、密钥或视频原件。

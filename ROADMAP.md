@@ -28,20 +28,16 @@ not compromise the provider-neutral schema foundation.
 
 See the [workflow guide](docs/workflows.md) for local analysis, SQLite
 checkpoints, optional OCR and multimodal search, read-only MCP, browser review,
-multi-source stories and timeline exchange. These features are pre-release.
+multi-source stories and timeline exchange. These features ship in v0.4.0.
 The portable manifest remains at schema 0.3.0.
 
-## Next validation priorities
+## Validation after v0.4.0
 
-1. Measure event recall on manually labeled long takes, low-light footage and
-   fast motion. Compare against fixed sampling under the same frame budget.
-2. Benchmark retrieval latency and memory on large libraries. Compare hybrid
-   search with keyword-only search using multilingual judgments.
-3. Test optional model setups, Tesseract language packs, hardware encoders
-   and exported timelines on supported platforms and actual editing stations.
-4. Add semantic scene grouping beyond fixed-size chapters and improve
-   story selection with continuity, pacing and explicit review constraints.
-5. Expand the focused analyzer graph to cover more stages of full analysis.
+[Recorded results](benchmarks/README.md) cover five short independent videos,
+indexed and visual retrieval smoke tests, a Windows GPU and local model adapters.
+The next evaluation needs longer multi-shot productions, varied lighting,
+independent reference annotations, platform-specific editing applications
+and larger multilingual libraries.
 
 ## Future exploration
 

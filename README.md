@@ -8,6 +8,14 @@ SemanticVideo stores timed descriptions, speech, quality signals and evidence in
 a portable JSON file next to each video. Reuse the same observations from Python,
 a terminal, an MCP client or an offline browser.
 
+## Download v0.4.0
+
+[Windows x64 portable ZIP](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-0.4.0-windows-x64.zip) · [Standalone Studio HTML](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-Studio.html) · [Python wheel and source](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) · [Real footage benchmarks](benchmarks/README.md)
+
+Extract the ZIP before opening `Studio.html`. Use **Open JSON** to inspect an existing sidecar and **Open video** to attach playback. No web server, account or model download is required. To analyze a new video, put FFmpeg and ffprobe on PATH and drop it onto `Review.cmd`. The Windows bundle includes Python and the core dependencies. Optional ML models and integrations are separate.
+
+**Upgrading from 0.3** — Unqualified `analyze` now measures local signals. Add `--provider openai` explicitly for remote descriptions. The portable sidecar schema remains 0.3.0. Rebuild disposable search indexes after updating.
+
 ## Try it without a video or an API key
 
 With Python 3.12+ and [uv](https://docs.astral.sh/uv/) installed, run

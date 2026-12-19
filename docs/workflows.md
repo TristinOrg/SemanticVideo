@@ -60,8 +60,7 @@ uv run semanticvideo evaluate examples/japan-trip/GX010231.semantic.json example
 ```
 
 Library updates entries by document ID and resolved path. Rebuild after deleting
-or moving files. Search streams the catalog, so query work still scales with row
-count. Answers quote indexed text. An unknown result cannot establish absence.
+or moving files. Search uses character postings for new entries. Legacy catalogs can fall back to scanning. Answers quote indexed text. An unknown result cannot establish absence.
 The example contains three judgments for a smoke test. For a meaningful benchmark,
 use your own footage and independently annotated source IDs and time intervals.
 `evaluate` reports recall, reciprocal rank and mean best temporal IoU.
@@ -131,3 +130,26 @@ Configure a stdio client with an absolute repository directory and manifest path
 The server offers `video_list`, `video_summary`, `video_moments`, `video_search`,
 `video_gaps` and `video_evidence`. It reads selected documents at startup. Restart
 after edits. No tool writes files or reads arbitrary source media.
+
+## Local extensions in 0.4
+
+Use a Python environment for optional integrations. Install the optional tools and trusted model files once. Subsequent inference uses local files. The examples below use uv to set up dependencies. Run the installed CLI directly on disconnected machines.
+
+```sh
+uv run semanticvideo analyze clip.mp4 --motion-frames --batch-frames --include checksum
+uv run --with "opencv-python-headless<5" semanticvideo detect clip.semantic.json --config deploy.prototxt --weights detector.caffemodel --rate 2 -o tracks.semantic.json
+uv run semanticvideo tracks tracks.semantic.json
+uv run --with onnxruntime --with numpy semanticvideo analyze clip.mp4 --sound-model yamnet.onnx --sound-labels yamnet_class_map.csv -o sound.semantic.json
+uv run semanticvideo focus clip.semantic.json --start 1 --duration 4 --ocr eng --save-ocr
+uv run semanticvideo plan clip.semantic.json --music guide.ogg --protect-speech
+uv run semanticvideo story clip.semantic.json other.semantic.json --render highlights.mp4
+uv run semanticvideo undo-review clip.semantic.json
+```
+
+- `--motion-frames` chooses a change peak within each time bin without increasing the sample count. It also works with `prepare-agent`. `--batch-frames` decodes one shot per batch and can cost more on long sparse shots.
+- `detect` accepts [MobileNet-SSD VOC](https://github.com/chuanqi305/MobileNet-SSD/tree/bb17b6c3eef36d80be441ae8e5339be66e8e3b7a) Caffe weights and configuration. Its anonymous tracks are tentative. Color and position can alias or drift. They do not establish personal identity.
+- `--sound-model` expects [waveform YAMNet ONNX](https://huggingface.co/zeropointnine/yamnet-onnx/tree/ac2ca3bd45d12ec1f19f1144205ea529b4e9dedf) with its 521-class CSV. Use videos with audio. The engine labels high-scoring windows, which may overlap.
+- For in-process OCR install `tesserocr` and set `SEMANTICVIDEO_TESSDATA` to a local trained-data directory. Otherwise the CLI calls Tesseract on PATH. Saving OCR updates sampled times only.
+- `--music` measures a steady pulse in the first two minutes. It does not mix or copy music into the export. Use `--bpm` when a track is ambiguous. Omit story cues to select up to five ranked highlights by source diversity, role and continuity.
+- Studio supports local JSON switching and undo before export. `undo-review` restores the last recorded annotation status in a saved file. Keep original sidecars for full version history.
+- Small vision models can miscount objects. The Moondream adapter passes the center frame only and limits evidence to that instant. Check machine claims before publishing.

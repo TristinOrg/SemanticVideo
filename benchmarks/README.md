@@ -44,3 +44,6 @@ Windows x64, CPython 3.12.13, FFmpeg 8.1. Timings are wall seconds for in-proces
 ## Additional integration checks
 
 A local MobileNet-SSD VOC run sampled 54 frames from the parking clip. Association generated seven candidate tracks. They are short-term hypotheses, not seven confirmed vehicles. The source audio was effectively silent. Tempo estimation was separately checked against a known 120 BPM signal and a real music excerpt. Tesseract 5.5.4 recovered a controlled “TOKYO 2026” overlay on parking footage. That test measures an inserted caption, not natural-scene OCR accuracy. An RTX 4070 Laptop GPU rendered a five-second NVENC preview. The real-media timeline passed an OTIO round trip and [FCPXML 1.10 DTD validation](https://github.com/CommandPost/CommandPost/blob/develop/src/extensions/cp/apple/fcpxml/dtd/FCPXMLv1_10.dtd). Final Cut Pro application import was not tested on Windows.
+
+
+A local Moondream trial on the bottle clip repeated objects when given a contact sheet. The adapter now uses one center frame. Descriptions remain unverified. YAMNet returned Music on 25 overlapping windows of a 12-second test mix made from the traffic clip and a [music excerpt from librosa data](https://github.com/librosa/data/tree/main/audio). No source audio was redistributed. These adapter checks do not measure accuracy across the class vocabulary.
