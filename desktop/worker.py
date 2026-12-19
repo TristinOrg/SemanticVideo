@@ -138,7 +138,9 @@ def analyze(source, folder, config, session):
     scenes = [a for a in result.annotations if isinstance(a, SceneAnnotation)]
     cards = [
         dict(
-            image=artifact.uri, time=a.time_range.start.seconds, labels=a.value.summary
+            image=artifact.uri,
+            time=artifact.time_range.start.seconds,
+            labels=a.value.summary,
         )
         for a, artifact in zip(scenes, result.artifacts, strict=True)
     ]

@@ -75,6 +75,7 @@ def parse_scene(text: str) -> ShotDescription:
         if t not in other
         and len(t) > 1
         and not any(t in s for s in other)
+        and not (len(t) <= 3 and t.endswith("色"))
         and any(c.isalnum() for c in t)
         and t not in {"无可见文字", "无可见文本"}
     )

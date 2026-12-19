@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from semanticvideo.analysis.movement import movement, translations
+from semanticvideo.analysis.movement import active_frame, movement, translations
 from semanticvideo.analysis.pipeline import analyze_video
 from semanticvideo.analysis.shots import interval_ranges
 from semanticvideo.analysis.structured import parse_scene
@@ -65,6 +65,9 @@ def test_structure_and_windows() -> None:
     spans = interval_ranges(end, (Fraction(3),), 2)
     assert [s.start.seconds for s in spans] == [0, 2, 3, 5, 7]
     assert len(interval_ranges(end, (), 1, 2)) == 2
+    long = interval_ranges(end, (), 10)[0]
+    assert active_frame(long, []) == long.start
+    assert active_frame(long, [(0, 0, 0.0)] * 12 + [(0, 0, 0.4)] * 3).seconds == 2.9
     assert movement([], spans[0]) == (0, None, None)
     assert movement([(1, 0, 0.7)] * 10, spans[0])[2] == "horizontal pan"
     assert movement([(0, 0, 0.6)] * 10, spans[0])[1] is None

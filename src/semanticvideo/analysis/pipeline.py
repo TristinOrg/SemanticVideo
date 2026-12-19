@@ -17,7 +17,7 @@ from semanticvideo import __version__
 from semanticvideo.analysis.cache import ShotCache
 from semanticvideo.analysis.engine import Engine
 from semanticvideo.analysis.events import visual_changes
-from semanticvideo.analysis.movement import movement, scan_motion
+from semanticvideo.analysis.movement import active_frame, movement, scan_motion
 from semanticvideo.analysis.registry import StageGraph
 from semanticvideo.analysis.relations import (
     _duplicate_groups,
@@ -228,11 +228,6 @@ def analyze_video(
         }
     from semanticvideo.providers.agent import AgentResponseProvider
 
-    prepared = (
-        describer.checked_frames(media_path, layout, language)
-        if isinstance(describer, AgentResponseProvider)
-        else {}
-    )
     motion_data: list[tuple[int, int, float]] = []
     if interval_seconds is not None:
 
@@ -249,6 +244,16 @@ def analyze_video(
             if checkpoints
             else preview()
         )
+        if not motion_frames and not dynamic_frames:
+            layout = {
+                key: (span, (active_frame(span, motion_data),))
+                for key, (span, _) in layout.items()
+            }
+    prepared = (
+        describer.checked_frames(media_path, layout, language)
+        if isinstance(describer, AgentResponseProvider)
+        else {}
+    )
     engine = Engine(
         describer,
         language,

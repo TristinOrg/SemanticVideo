@@ -7,7 +7,7 @@ from statistics import mean
 
 from PIL import Image, ImageChops, ImageStat
 
-from semanticvideo.schema import TimeRange
+from semanticvideo.schema import RationalTime, TimeRange
 
 
 def translations(raw: bytes) -> list[tuple[int, int, float]]:
@@ -96,3 +96,25 @@ def movement(
     elif all(x == y == 0 for x, y, _ in rows):
         return motion, None, None
     return motion, stability, direction
+
+
+def active_frame(
+    span: TimeRange, samples: list[tuple[int, int, float]]
+) -> RationalTime:
+    """Keep the configured cadence for short windows. Seek sustained activity in long ones."""
+    import math
+
+    if span.duration_fraction <= 3:
+        return span.start
+    first = max(0, math.ceil(5 * span.start_fraction))
+    stop = min(len(samples), math.floor(5 * span.end_fraction) - 2)
+
+    def score(i: int) -> float:
+        return sum(
+            min(0.5, v) for _, _, v in samples[max(first, i - 1) : min(i + 2, stop)]
+        )
+
+    best = max(range(first, stop), key=score, default=None)
+    if best is None or score(best) < 0.12:
+        return span.start
+    return RationalTime(value=2 * best + 3, rate=10)
