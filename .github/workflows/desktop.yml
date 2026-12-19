@@ -2,15 +2,6 @@ name: Windows Desktop
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "desktop/**"
-      - "tools/desktop.py"
-      - "tools/portable.py"
-      - "src/semanticvideo/**"
-      - "uv.lock"
-      - ".github/workflows/desktop.yml"
 
 permissions:
   contents: read

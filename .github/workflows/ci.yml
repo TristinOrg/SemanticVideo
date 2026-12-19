@@ -30,6 +30,4 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Test
         run: uv run --extra agent --extra interchange pytest
-      - name: Build
-        run: uv build
 
