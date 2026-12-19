@@ -571,7 +571,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 if args.timeline.exists():
                     raise ValueError("timeline output exists")
-                export_otio(doc, find_edit_plan(doc, None), args.timeline)
+                from semanticvideo.editing.interchange import export_fcpxml
+
+                export = (
+                    export_fcpxml if args.timeline.suffix == ".fcpxml" else export_otio
+                )
+                export(doc, find_edit_plan(doc, None), args.timeline)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

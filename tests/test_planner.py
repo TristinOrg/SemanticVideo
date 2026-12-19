@@ -153,3 +153,19 @@ def test_otio(tmp_path: Path) -> None:
     assert (
         len(restored.edit_plans) == 2 and restored.edit_plans[-1].duration_seconds == 5
     )
+
+
+def test_fcpxml(tmp_path: Path) -> None:
+    import xml.etree.ElementTree as xml
+
+    from semanticvideo.editing.interchange import export_fcpxml
+
+    data = _document().model_dump()
+    data["media"]["streams"][0]["frame_rate"] = {"numerator": 25}
+    doc = SemanticVideoDocument.model_validate(data)
+    out = tmp_path / "cut.fcpxml"
+    export_fcpxml(doc, create_edit_plan(doc), out)
+    assert [e.attrib["offset"] for e in xml.parse(out).iter("asset-clip")] == [
+        "0s",
+        "4s",
+    ]

@@ -101,3 +101,76 @@ def import_otio(doc: SemanticVideoDocument, path: Path) -> SemanticVideoDocument
             clips=tuple(clips),
         ),
     )
+
+
+def export_fcpxml(doc: SemanticVideoDocument, plan: EditPlan, output: Path) -> None:
+    """Export frame-aligned Final Cut Pro XML on a constant-rate timeline."""
+    import xml.etree.ElementTree as xml
+
+    from semanticvideo.schema import AudioStream, VideoStream
+
+    video = next(s for s in doc.media.streams if isinstance(s, VideoStream))
+    if not video.frame_rate or video.variable_frame_rate:
+        raise ValueError("FCPXML requires a known constant frame rate")
+    rate = video.frame_rate.fraction
+
+    def stamp(frames: int) -> str:
+        return f"{frames / rate}s"
+
+    root = xml.Element("fcpxml", version="1.10")
+    res = xml.SubElement(root, "resources")
+    xml.SubElement(
+        res,
+        "format",
+        id="r1",
+        frameDuration=stamp(1),
+        width=str(video.width),
+        height=str(video.height),
+    )
+    asset = xml.SubElement(
+        res,
+        "asset",
+        id="r2",
+        format="r1",
+        name=Path(doc.media.uri).name,
+        start="0s",
+        duration=stamp(round(doc.media.duration.fraction * rate)),
+        hasVideo="1",
+        hasAudio=str(int(any(isinstance(s, AudioStream) for s in doc.media.streams))),
+    )
+    xml.SubElement(
+        asset,
+        "media-rep",
+        kind="original-media",
+        src=Path(doc.media.uri).resolve().as_uri(),
+    )
+    event = xml.SubElement(
+        xml.SubElement(root, "library"), "event", name="SemanticVideo"
+    )
+    project = xml.SubElement(event, "project", name=plan.name)
+    sequence = xml.SubElement(
+        project, "sequence", format="r1", tcStart="0s", tcFormat="NDF"
+    )
+    spine = xml.SubElement(sequence, "spine")
+    offset = 0
+    for clip in plan.clips:
+        start = round(clip.source_range.start_fraction * rate)
+        duration = round(clip.source_range.end_fraction * rate) - start
+        if duration <= 0:
+            raise ValueError("clip below frame resolution")
+        xml.SubElement(
+            spine,
+            "asset-clip",
+            ref="r2",
+            name=clip.label or clip.id,
+            offset=stamp(offset),
+            start=stamp(start),
+            duration=stamp(duration),
+        )
+        offset += duration
+    sequence.set("duration", stamp(offset))
+    atomic_text(
+        output,
+        '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n'
+        + xml.tostring(root, encoding="unicode"),
+    )
