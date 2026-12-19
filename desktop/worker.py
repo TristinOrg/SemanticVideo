@@ -8,7 +8,6 @@ from fractions import Fraction
 from pathlib import Path
 from uuid import uuid4
 
-from semanticvideo.analysis.incremental import exact
 from semanticvideo.schema import MediaInfo, SemanticVideoDocument, VideoStream
 from semanticvideo.studio import export_studio
 
@@ -34,7 +33,7 @@ def preview(cv, image, path):
 
 
 def analyze(source, folder, config=None):
-    from vision import describe, endpoint, scenes
+    from vision import describe, endpoint, exact, scenes
 
     started = datetime.now(UTC)
     if not config or config["provider"] == "offline":

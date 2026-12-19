@@ -8,13 +8,13 @@ from datetime import UTC, datetime
 from fractions import Fraction
 from urllib.parse import quote, urlencode, urlsplit
 
-from semanticvideo.analysis.incremental import exact
 from semanticvideo.schema import (
     AnalysisRun,
     AnnotationStatus,
     GeneratorInfo,
     Provenance,
     ProvenanceSource,
+    RationalTime,
     SceneAnnotation,
     SceneInfo,
     SemanticVideoDocument,
@@ -260,6 +260,10 @@ if __name__ == "__main__":
     except Exception:
         reply = {"error": "请检查地址、认证和接口格式。也可手动填写模型 ID"}
     print(json.dumps(reply))
+
+
+def exact(value):
+    return RationalTime(value=value.numerator, rate=value.denominator)
 
 
 def scenes(doc, cards, config, started):

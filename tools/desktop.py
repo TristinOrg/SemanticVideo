@@ -17,27 +17,11 @@ from pathlib import Path
 from portable import EMBED_SHA, ROOT
 
 UI = ROOT / "desktop"
-MODEL = (
-    "https://raw.githubusercontent.com/chuanqi305/MobileNet-SSD/"
-    "bb17b6c3eef36d80be441ae8e5339be66e8e3b7a/"
-)
 PYPI = "https://files.pythonhosted.org/packages/"
 ASSETS = {
     "python.zip": (
         "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
         EMBED_SHA,
-    ),
-    "detector.caffemodel": (
-        MODEL + "mobilenet_iter_73000.caffemodel",
-        "52eed8be80522c152a17fb56740de705b79881bde1a167e0e747310523685fc7",
-    ),
-    "deploy.prototxt": (
-        MODEL + "deploy.prototxt",
-        "2d180f723b3109e21f8287f6b3c691390d07b60eed998327cd3259ffa0e50608",
-    ),
-    "MobileNet-LICENSE.txt": (
-        MODEL + "LICENSE",
-        "5de433821cfe672af2fca73c3005f48af16121c95f6a11e1031b07807ea59905",
     ),
     "numpy.whl": (
         PYPI + "2d/57/8aeaf160312f7f489dea47ab61e430b5cb051f59a98ae68b7133ce8fa06a/"
@@ -203,7 +187,7 @@ def bundle_captions(cache, runtime, notices):
             shutil.copyfile(path, local / name)
 
 
-def assemble(cache, folder, captions=False):
+def assemble(cache, folder):
     runtime = folder / "runtime"
     runtime.mkdir(parents=True)
     compile_app(folder)
@@ -216,14 +200,19 @@ def assemble(cache, folder, captions=False):
                 archive.extractall(runtime)
         else:
             shutil.copyfile(path, runtime / name)
-    if captions:
-        bundle_captions(cache, runtime, notices)
-        shutil.copyfile(UI / "caption.py", runtime / "caption.py")
+    bundle_captions(cache, runtime, notices)
+    shutil.copyfile(UI / "caption.py", runtime / "caption.py")
+    # Ship only the schema and report writer used by the native client.
+    src = ROOT / "src/semanticvideo"
+    package = runtime / "semanticvideo"
     shutil.copytree(
-        ROOT / "src/semanticvideo",
-        runtime / "semanticvideo",
+        src / "schema",
+        package / "schema",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
+    (package / "__init__.py").touch()
+    for filename in ("storage.py", "studio.py", "studio.html"):
+        shutil.copyfile(src / filename, package / filename)
     shutil.copyfile(UI / "vision.py", runtime / "vision.py")
     shutil.copyfile(UI / "worker.py", runtime / "worker.py")
     shutil.copy(ROOT / "LICENSE", folder)
@@ -257,41 +246,23 @@ def verify(archive, video, base):
             check=True,
         )
     subprocess.run(
-        [folder / "Smoke.exe", clip], cwd=base, env=env, check=True, timeout=150
+        [folder / "Smoke.exe", clip], cwd=base, env=env, check=True, timeout=240
     )
     subprocess.run(
         [sys.executable, UI / "verify_api.py", folder / "runtime", clip, base],
         check=True,
         env=env,
     )
-    if (folder / "runtime/caption").is_dir():
-        report = base / "离线 结果"
-        subprocess.run(
-            [
-                folder / "runtime/python.exe",
-                "-I",
-                "-B",
-                "-m",
-                "worker",
-                clip,
-                report,
-                "--settings",
-            ],
-            input=json.dumps({"provider": "bundled", "limit": 1}).encode(),
-            stdout=subprocess.PIPE,
-            check=True,
-            timeout=180,
-            env=env,
-        )
-        data = json.loads((report / "video.semantic.json").read_text(encoding="utf8"))
-        (annotation,) = data["annotations"]
-        if (
-            not annotation["value"]["summary"]
-            or annotation["provenance"][0]["source"] != "local_model"
-            or (report / "input.jpg").exists()
-        ):
-            raise ValueError("invalid bundled caption")
     (result,) = (base / "results").iterdir()
+    manifest = json.loads((result / "video.semantic.json").read_text(encoding="utf8"))
+    run = manifest["analysis_runs"][0]
+    if (
+        run["parameters"]["interval_seconds"] != 60
+        or run["parameters"]["model"] != "Qwen3.5-0.8B-Q4_K_M"
+        or manifest["annotations"][0]["provenance"][0]["source"] != "local_model"
+        or (result / "input.jpg").exists()
+    ):
+        raise ValueError("invalid offline run")
     if (
         not (result / "Studio.html").is_file()
         or not (result / "video.semantic.json").is_file()
@@ -299,18 +270,14 @@ def verify(archive, video, base):
         raise ValueError("missing output")
 
 
-def build(output, cache, video, captions=False):
+def build(output, cache, video):
     output.mkdir(exist_ok=True, parents=True)
     cache.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
         folder = base / "bundle"
-        assemble(cache, folder, captions)
-        name = (
-            "SemanticVideo-Qwen-windows-x64"
-            if captions
-            else "SemanticVideo-Desktop-windows-x64"
-        )
+        assemble(cache, folder)
+        name = "SemanticVideo-Qwen-windows-x64"
         archive = Path(shutil.make_archive(str(base / name), "zip", folder))
         verify(archive, video, base)
         shutil.copyfile(archive, output / archive.name)
@@ -321,6 +288,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--cache", type=Path, default=ROOT / "build/desktop")
-    parser.add_argument("--captions", action="store_true")
     parser.add_argument("--video", type=Path)
     build(**vars(parser.parse_args()))

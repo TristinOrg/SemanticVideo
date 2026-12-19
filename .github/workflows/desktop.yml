@@ -2,11 +2,6 @@ name: Windows Desktop
 
 on:
   workflow_dispatch:
-    inputs:
-      captions:
-        description: Include offline Qwen CPU captions
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths:
@@ -30,10 +25,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build and test offline desktop
-        run: python tools/desktop.py ${{ inputs.captions && '--captions' || '' }}
+        run: python tools/desktop.py
       - uses: actions/upload-artifact@v4
         with:
-          name: SemanticVideo-${{ inputs.captions && 'Qwen' || 'Desktop' }}-windows-x64
+          name: SemanticVideo-Qwen-windows-x64
           path: dist/SemanticVideo-*-windows-x64.zip
           compression-level: 0
           if-no-files-found: error
