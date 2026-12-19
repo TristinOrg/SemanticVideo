@@ -1,0 +1,240 @@
+{
+  "video": {
+    "bottle-detection": {
+      "duration_s": 39.854749,
+      "sha256": "d52ba94aedf8a923c342fe9ea1d2bd85f712c4cc0f49a6de1bac43eebe3a48ff",
+      "timings_s": {
+        "cold": [
+          0.4634,
+          0.4384,
+          0.4323
+        ],
+        "warm": [
+          0.0691,
+          0.0761,
+          0.0656
+        ],
+        "motion": [
+          0.5065,
+          0.5381,
+          0.502
+        ],
+        "batch": [
+          0.3639,
+          0.3664,
+          0.3723
+        ]
+      },
+      "median_s": {
+        "cold": 0.4384,
+        "warm": 0.0691,
+        "motion": 0.5065,
+        "batch": 0.3664
+      },
+      "frames": {
+        "cold": 3,
+        "warm": 3,
+        "motion": 3,
+        "batch": 3
+      },
+      "event_hits": {
+        "cold": 0,
+        "warm": 0,
+        "motion": 0,
+        "batch": 0
+      },
+      "events": 0
+    },
+    "car-detection": {
+      "duration_s": 30.16,
+      "sha256": "d31e0ebf194cc16e50eea784e7c3b0b1bb7976a4fb9b3fec26cb92a6704cca34",
+      "timings_s": {
+        "cold": [
+          0.4884,
+          0.4895,
+          0.4917
+        ],
+        "warm": [
+          0.0824,
+          0.0752,
+          0.0809
+        ],
+        "motion": [
+          0.5613,
+          0.5424,
+          0.5911
+        ],
+        "batch": [
+          0.3665,
+          0.3813,
+          0.3825
+        ]
+      },
+      "median_s": {
+        "cold": 0.4895,
+        "warm": 0.0809,
+        "motion": 0.5613,
+        "batch": 0.3813
+      },
+      "frames": {
+        "cold": 3,
+        "warm": 3,
+        "motion": 3,
+        "batch": 3
+      },
+      "event_hits": {
+        "cold": 2,
+        "warm": 2,
+        "motion": 3,
+        "batch": 2
+      },
+      "events": 3
+    },
+    "classroom": {
+      "duration_s": 32.8,
+      "sha256": "a69bd5e39ff0e74286d13bcbfdadddd307b85decd2d9853db7518e0028785e31",
+      "timings_s": {
+        "cold": [
+          1.9165,
+          1.778,
+          1.9539
+        ],
+        "warm": [
+          0.1575,
+          0.1428,
+          0.1575
+        ],
+        "motion": [
+          2.2276,
+          2.3518,
+          2.3634
+        ],
+        "batch": [
+          1.5378,
+          1.6212,
+          1.6004
+        ]
+      },
+      "median_s": {
+        "cold": 1.9165,
+        "warm": 0.1575,
+        "motion": 2.3518,
+        "batch": 1.6004
+      },
+      "frames": {
+        "cold": 3,
+        "warm": 3,
+        "motion": 3,
+        "batch": 3
+      },
+      "event_hits": {
+        "cold": 0,
+        "warm": 0,
+        "motion": 0,
+        "batch": 0
+      },
+      "events": 0
+    },
+    "fruit-and-vegetable-detection": {
+      "duration_s": 60.61055,
+      "sha256": "3b3b0ea658f4b58150c39a4d5f2bd672b8e04bfb56d94e9bab6fa9f11555638a",
+      "timings_s": {
+        "cold": [
+          1.1476,
+          1.1016,
+          1.0434
+        ],
+        "warm": [
+          0.0851,
+          0.0917,
+          0.0935
+        ],
+        "motion": [
+          1.901,
+          1.8765,
+          1.7879
+        ],
+        "batch": [
+          1.5031,
+          1.5534,
+          1.5829
+        ]
+      },
+      "median_s": {
+        "cold": 1.1016,
+        "warm": 0.0917,
+        "motion": 1.8765,
+        "batch": 1.5534
+      },
+      "frames": {
+        "cold": 3,
+        "warm": 3,
+        "motion": 3,
+        "batch": 3
+      },
+      "event_hits": {
+        "cold": 0,
+        "warm": 0,
+        "motion": 3,
+        "batch": 0
+      },
+      "events": 4
+    },
+    "person-bicycle-car-detection": {
+      "duration_s": 53.916667,
+      "sha256": "452b11b7e0efbd019f1d9570d0c790e90416ad4ad29eec6003872d08443140ef",
+      "timings_s": {
+        "cold": [
+          0.6606,
+          0.5386,
+          0.5689
+        ],
+        "warm": [
+          0.0924,
+          0.0761,
+          0.0789
+        ],
+        "motion": [
+          0.6497,
+          0.6346,
+          0.6097
+        ],
+        "batch": [
+          0.442,
+          0.475,
+          0.4734
+        ]
+      },
+      "median_s": {
+        "cold": 0.5689,
+        "warm": 0.0789,
+        "motion": 0.6346,
+        "batch": 0.4734
+      },
+      "frames": {
+        "cold": 3,
+        "warm": 3,
+        "motion": 3,
+        "batch": 3
+      },
+      "event_hits": {
+        "cold": 0,
+        "warm": 0,
+        "motion": 2,
+        "batch": 0
+      },
+      "events": 2
+    }
+  },
+  "search": {
+    "records": 10003,
+    "scan": {
+      "median_ms": 61.704,
+      "peak_python_bytes": 420302
+    },
+    "indexed": {
+      "median_ms": 1.175,
+      "peak_python_bytes": 19756
+    }
+  }
+}

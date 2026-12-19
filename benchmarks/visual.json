@@ -1,0 +1,33 @@
+{
+  "frames": 15,
+  "embedding_s": [
+    0.5896667999986676,
+    0.15122790000168607,
+    0.23413640000217129,
+    0.17745689999719616,
+    0.18824799999856623
+  ],
+  "top3": {
+    "water bottles on a table": [
+      "bottle-detection",
+      "bottle-detection",
+      "bottle-detection"
+    ],
+    "a car in a parking lot": [
+      "car-detection",
+      "person-bicycle-car-detection",
+      "person-bicycle-car-detection"
+    ],
+    "students sitting in a classroom": [
+      "classroom",
+      "classroom",
+      "classroom"
+    ],
+    "pineapple on a conveyor belt": [
+      "fruit-and-vegetable-detection",
+      "bottle-detection",
+      "bottle-detection"
+    ]
+  },
+  "top1_correct": 4
+}

@@ -1,0 +1,46 @@
+# Real footage benchmark
+
+The source clips are [Intel sample videos](https://github.com/intel-iot-devkit/sample-videos/tree/57978890822836f2b4743852f04f62fc511757e4) under CC BY 4.0. Credit goes to Intel and the original contributors. No footage or model weights are redistributed. The JSON files contain measurements and clip names only.
+
+## Reproduce
+
+Use Python 3.12, uv, FFmpeg and ffprobe. From the checkout, put these five original MP4 files in one directory.
+
+```powershell
+$revision = "57978890822836f2b4743852f04f62fc511757e4"
+$base = "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/$revision"
+$clips = "bottle-detection","car-detection","classroom","fruit-and-vegetable-detection","person-bicycle-car-detection"
+New-Item -ItemType Directory -Force media
+foreach ($clip in $clips) {
+    Invoke-WebRequest "$base/$clip.mp4" -OutFile "media/$clip.mp4"
+}
+uv run python benchmarks/real_video.py media
+```
+
+Compare SHA-256 values against [the recorded measurements](windows.json). No API key is needed. For optional visual retrieval, provide a local copy of [CLIP ViT-B/32](https://huggingface.co/sentence-transformers/clip-ViT-B-32/tree/327ab6726d33c0e22f920c83f2ff9e4bd38ca37f).
+
+```sh
+uv run --with "sentence-transformers<6" --with "transformers<5" --with torchvision python benchmarks/visual_search.py media models/clip
+```
+
+## Results
+
+Windows x64, CPython 3.12.13, FFmpeg 8.1. Timings are wall seconds for in-process analysis including probe and video processing, excluding CLI startup. Each row uses medians over three trials. Cold means an empty application cache. The operating system file cache was not flushed. Warm runs immediately follow cold runs. Batch and motion runs use no application cache. Other processes and downloads were active during the measurements. These results are local observations, not hardware guarantees.
+
+| Video | Duration | Cold | Warm | Motion | Batch |
+|---|---:|---:|---:|---:|---:|
+| Bottles | 39.85 | 0.4384 | 0.0691 | 0.5065 | 0.3664 |
+| Parking | 30.16 | 0.4895 | 0.0809 | 0.5613 | 0.3813 |
+| Classroom | 32.80 | 1.9165 | 0.1575 | 2.3518 | 1.6004 |
+| Produce | 60.61 | 1.1016 | 0.0917 | 1.8765 | 1.5534 |
+| Mixed traffic | 53.92 | 0.5689 | 0.0789 | 0.6346 | 0.4734 |
+
+- Cold and warm sums were 4.5149 and 0.4781 seconds for about 217.34 seconds of footage. The warm run made zero new description calls. This is the offline signal provider. It excludes vision inference.
+- Each method sampled three frames per clip. At one-second labeling resolution, a manual inspection marked nine approximate windows of visible cars and pineapples across three of the clips. Uniform selection touched 2/9 windows. Motion selection touched 8/9. Interval inclusion is a sampling metric only. The other two clips had no window labels. All clips were short, single-shot examples. No generalization to other cameras or domains is implied.
+- Batch decode was slower on the produce clip. Keep it optional for long, sparsely sampled takes.
+- The [visual retrieval run](visual.json) embedded 15 frames. The top retrieved file matched the expected category on 4/4 English probes. Both traffic clips count as valid for the car probe. This is a smoke test with known categories.
+- The separate SQLite test generated 10,000 numbered captions alongside three example annotations. Ten selective queries after a warm-up took median 61.704 ms by full scan and 1.175 ms using the index. Peak traced Python allocations on one additional probe were 420,302 and 19,756 bytes. The test excludes index build time, native memory and generic high-frequency terms.
+
+## Additional integration checks
+
+A local MobileNet-SSD VOC run sampled 54 frames from the parking clip. Association generated seven candidate tracks. They are short-term hypotheses, not seven confirmed vehicles. The source audio was effectively silent. Tempo estimation was separately checked against a known 120 BPM signal and a real music excerpt. Tesseract 5.5.4 recovered a controlled “TOKYO 2026” overlay on parking footage. That test measures an inserted caption, not natural-scene OCR accuracy. An RTX 4070 Laptop GPU rendered a five-second NVENC preview. The real-media timeline passed an OTIO round trip and [FCPXML 1.10 DTD validation](https://github.com/CommandPost/CommandPost/blob/develop/src/extensions/cp/apple/fcpxml/dtd/FCPXMLv1_10.dtd). Final Cut Pro application import was not tested on Windows.
