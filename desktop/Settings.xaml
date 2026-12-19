@@ -1,39 +1,60 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="模型设置" Background="#181F28" Foreground="White" FontFamily="Microsoft YaHei UI"
- FontSize="14" Width="510" SizeToContent="Height" MaxHeight="645" ResizeMode="NoResize"
+ Title="模型设置" Background="#161D26" Foreground="White" FontFamily="Microsoft YaHei UI"
+ FontSize="14" Width="600" SizeToContent="Height" MaxHeight="700" ResizeMode="NoResize"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
  <Window.Resources>
-  <Style TargetType="TextBox">
-   <Setter Property="Padding" Value="8,6"/>
-   <Setter Property="Margin" Value="0,5,0,10"/>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="7,5"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="7,5"/></Style>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#304052"/><Setter Property="Foreground" Value="White"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="12,6"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#12202A"/></Trigger></Style.Triggers>
   </Style>
  </Window.Resources>
  <ScrollViewer VerticalScrollBarVisibility="Auto">
-  <StackPanel Margin="24,18">
-   <TextBlock Text="新任务使用的模型" FontSize="19" FontWeight="Bold" Margin="0,0,0,12"/>
-   <ComboBox Name="Provider" Padding="8,6">
-    <ComboBoxItem>内置离线 · MobileNet-SSD</ComboBoxItem>
-    <ComboBoxItem>OpenAI</ComboBoxItem>
-    <ComboBoxItem>OpenAI 兼容接口</ComboBoxItem>
-    <ComboBoxItem>Ollama · 本机或其他服务器</ComboBoxItem>
-   </ComboBox>
-   <TextBlock Name="Help" Foreground="#70E4BF" TextWrapping="Wrap" Margin="0,10"/>
+  <StackPanel Margin="24,20">
+   <TextBlock Text="模型与服务" FontSize="21" FontWeight="Bold" Margin="0,0,0,14"/>
+   <DockPanel>
+    <Button Name="New" Content="＋ 新配置" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+    <Button Name="Remove" Content="移除" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+    <ComboBox Name="Provider"/>
+   </DockPanel>
+   <TextBlock Name="Help" Foreground="#70E4BF" TextWrapping="Wrap" Margin="0,12"/>
    <StackPanel Name="Fields">
-    <TextBlock Text="服务地址"/>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>
+     <StackPanel Margin="0,0,10,0">
+      <TextBlock Text="配置名称" Margin="0,0,0,5"/>
+      <TextBox Name="Label" MaxLength="36"/>
+     </StackPanel>
+     <StackPanel Grid.Column="1">
+      <TextBlock Text="接口协议" Margin="0,0,0,5"/>
+      <ComboBox Name="Protocol"/>
+     </StackPanel>
+    </Grid>
+    <TextBlock Text="基础地址" Margin="0,10,0,5"/>
     <TextBox Name="Url"/>
-    <TextBlock Text="视觉模型名称"/>
-    <TextBox Name="Model" MaxLength="120"/>
-    <TextBlock Text="API Key（无需认证可留空）"/>
-    <PasswordBox Name="Key" Padding="8,6" Margin="0,5,0,10"/>
-    <TextBlock Text="每段视频最多发送多少帧（1–60）"/>
-    <TextBox Name="Limit"/>
-    <TextBlock Text="每帧一次请求，服务商可能收费。配置和密钥将使用当前 Windows 账户加密保存。" TextWrapping="Wrap" Foreground="#B2C2D3"/>
+    <TextBlock Text="API Key（无需认证可留空）" Margin="0,10,0,5"/>
+    <PasswordBox Name="Key" Padding="7,5"/>
+    <TextBlock Text="视觉模型 ID（可搜索或手动输入）" Margin="0,10,0,5"/>
+    <DockPanel>
+     <Button Name="List" Content="获取模型" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+     <ComboBox Name="Model" IsEditable="True" MaxDropDownHeight="210"/>
+    </DockPanel>
+    <DockPanel Margin="0,12,0,0">
+     <Button Name="Test" Content="测试连接" DockPanel.Dock="Right"/>
+     <TextBlock Text="每段视频最多发送帧数（1–60）" VerticalAlignment="Center"/>
+     <TextBox Name="Limit" Width="65" HorizontalAlignment="Left" Margin="6,0,0,0"/>
+    </DockPanel>
+    <TextBlock Text="测试会发送一张程序生成的红圆图片，可能产生一次请求费用。模型列表可能包含纯文本模型。" TextWrapping="Wrap" Foreground="#B2C2D3" FontSize="12" Margin="0,10,0,0"/>
    </StackPanel>
-   <TextBlock Name="Error" Foreground="#FFB481" TextWrapping="Wrap" Margin="0,8"/>
-   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-    <Button Content="取消" IsCancel="True" Padding="20,8" Margin="0,0,10,0"/>
-    <Button Name="Apply" Content="应用设置" Background="#70E4BF" Padding="20,8" IsDefault="True"/>
-   </StackPanel>
+   <TextBlock Name="Error" TextWrapping="Wrap" Foreground="#FFB481" Margin="0,10" MaxHeight="62" TextTrimming="CharacterEllipsis"/>
+   <DockPanel>
+    <Button Name="Apply" Content="保存并使用" Background="#70E4BF" Foreground="#142522" DockPanel.Dock="Right" Padding="16,9" IsDefault="True"/>
+    <Button Content="取消" DockPanel.Dock="Right" IsCancel="True" Margin="0,0,10,0"/>
+    <TextBlock Text="配置与密钥由当前 Windows 账户加密保存" Foreground="#B2C2D3" FontSize="12" VerticalAlignment="Center"/>
+   </DockPanel>
   </StackPanel>
  </ScrollViewer>
 </Window>

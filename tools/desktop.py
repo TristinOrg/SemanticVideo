@@ -131,6 +131,7 @@ def compile_app(directory, smoke=False):
                 f"/resource:{UI / 'Settings.xaml'},Settings.xaml",
                 UI / "Desktop.cs",
                 UI / "Profiles.cs",
+                UI / "Settings.cs",
             ]
         )
     subprocess.run(options, check=True)
