@@ -399,6 +399,15 @@ def build_parser() -> argparse.ArgumentParser:
     review_parser.add_argument("annotation")
     review_parser.add_argument("decision", choices=["approve", "reject"])
     review_parser.add_argument("--note", default="")
+    correction = commands.add_parser(
+        "correct", help="Apply a reviewable JSON patch to a scene or transcript."
+    )
+    correction.add_argument("manifest", type=Path)
+    correction.add_argument("annotation")
+    correction.add_argument(
+        "patch", type=Path, help="JSON object with replacement field values."
+    )
+    correction.add_argument("--note", default="")
     qa = commands.add_parser("ask", help="Find time-cited answer passages.")
     qa.add_argument("manifest", type=Path)
     qa.add_argument("question")
@@ -678,6 +687,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             from semanticvideo.lifecycle import migrate
 
             _write_document_atomic(migrate(_read_document(args.manifest)), args.output)
+            return 0
+        if args.command == "correct":
+            from semanticvideo.lifecycle import correct
+
+            changes = json.loads(args.patch.read_text(encoding="utf-8-sig"))
+            _write_document_atomic(
+                correct(
+                    _read_document(args.manifest), args.annotation, changes, args.note
+                ),
+                args.manifest,
+            )
             return 0
         if args.command == "review":
             from semanticvideo.lifecycle import review
