@@ -435,6 +435,25 @@ def build_parser() -> argparse.ArgumentParser:
     evaluation.add_argument("manifest", type=Path)
     evaluation.add_argument("labels", type=Path)
     evaluation.add_argument("--limit", type=_positive_int, default=10)
+    share = commands.add_parser(
+        "share",
+        help="Export timings and quality without media or source paths.",
+    )
+    share.add_argument("manifest", type=Path)
+    dest = share.add_mutually_exclusive_group(required=True)
+    dest.add_argument(
+        "-o", "--output", type=Path, help="Create a new JSON or offline HTML copy."
+    )
+    dest.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate a share JSON file against the allowlist.",
+    )
+    share.add_argument(
+        "--reviewed-text",
+        action="store_true",
+        help="Include reviewed summaries. Check the text for private details.",
+    )
     studio = commands.add_parser(
         "studio", help="Create a standalone offline review workspace."
     )
@@ -757,6 +776,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 json.dumps(
                     evaluate(_read_document(args.manifest), args.labels, args.limit)
                 )
+            )
+            return 0
+        if args.command == "share":
+            from semanticvideo.sharing import check_share, export_share
+
+            share_doc = _read_document(args.manifest)
+            if args.check:
+                check_share(share_doc, reviewed_text=args.reviewed_text)
+            else:
+                export_share(share_doc, args.output, reviewed_text=args.reviewed_text)
+            print(
+                "Reviewed text allowed. Check for sensitive words."
+                if args.reviewed_text
+                else "Restricted timing and quality copy."
             )
             return 0
         if args.command == "studio":
