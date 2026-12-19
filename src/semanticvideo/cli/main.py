@@ -342,6 +342,11 @@ def build_parser() -> argparse.ArgumentParser:
         "mcp", help="Serve selected manifests over read-only stdio."
     )
     mcp_parser.add_argument("manifest", type=Path, nargs="+")
+    story = commands.add_parser("story", help="Match ordered beats across manifests.")
+    story.add_argument("manifest", type=Path, nargs="+")
+    story.add_argument("--beat", action="append", required=True)
+    story.add_argument("--seconds", type=_positive_float, default=5)
+    story.add_argument("--render", type=Path)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -543,6 +548,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             from semanticvideo.agent import server
 
             server(read_documents(args.manifest)).run(transport="stdio")
+            return 0
+        if args.command == "story":
+            from semanticvideo.editing.story import plan_story, render_story
+
+            documents = list(read_documents(args.manifest))
+            story = plan_story(documents, args.beat, args.seconds)
+            if args.render:
+                render_story(story, documents, args.render)
+            print(story.model_dump_json(indent=2))
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

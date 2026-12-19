@@ -92,3 +92,27 @@ def test_inspect_synthetic_video(
         == 0
     )
     assert main(["verify", str(offline)]) == 0
+
+    second = tmp_path / "other.semantic.json"
+    first = SemanticVideoDocument.model_validate_json(offline.read_bytes())
+    second.write_bytes(
+        first.model_copy(update={"document_id": "doc.other"}).model_dump_json().encode()
+    )
+    story = tmp_path / "story.mp4"
+    assert (
+        main(
+            [
+                "story",
+                str(offline),
+                str(second),
+                "--beat",
+                "*",
+                "--beat",
+                "*",
+                "--render",
+                str(story),
+            ]
+        )
+        == 0
+    )
+    assert inspect_media(story).duration.seconds == pytest.approx(0.8, abs=0.1)

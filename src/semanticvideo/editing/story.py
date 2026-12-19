@@ -1,5 +1,7 @@
 """Match ordered story beats to distinct usable source clips."""
 
+from pathlib import Path
+
 from semanticvideo.editing.planner import create_edit_plan
 from semanticvideo.errors import EditPlanningError
 from semanticvideo.retrieval import index_document, search
@@ -62,3 +64,83 @@ def plan_story(
             )
         )
     return StoryPlan(beats=tuple(beats))
+
+
+def render_story(
+    plan: StoryPlan, documents: list[SemanticVideoDocument], output: Path
+) -> None:
+    """Normalize mixed source geometry and audio before concatenating beats."""
+    from tempfile import TemporaryDirectory
+
+    from semanticvideo.analysis.shots import _run_ffmpeg
+    from semanticvideo.schema import AudioStream
+    from semanticvideo.storage import relink
+
+    if output.exists() or not plan.beats:
+        raise ValueError("expected a new output and nonempty story")
+    catalog = {d.document_id: d for d in documents}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as work:
+        folder = Path(work)
+        names = []
+        for i, beat in enumerate(plan.beats):
+            doc = catalog[beat.document_id]
+            path = Path(doc.media.uri)
+            if doc.media.checksum:
+                relink(doc, path)
+            span = beat.clip.source_range
+            if span.end_fraction > doc.media.duration.fraction:
+                raise ValueError("beat exceeds source")
+            name = f"{i}.mp4"
+            names.append("file " + name)
+            cmd = [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-ss",
+                str(span.start.seconds),
+                "-i",
+                str(path),
+            ]
+            if not any(isinstance(s, AudioStream) for s in doc.media.streams):
+                cmd += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+            cmd += [
+                "-t",
+                str(span.duration.seconds),
+                "-vf",
+                "scale=1280:720:force_original_aspect_ratio=decrease,"
+                "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                str(folder / name),
+            ]
+            _run_ffmpeg(cmd, "story beat", 600)
+        listing = folder / "list.txt"
+        listing.write_text("\n".join(names) + "\n", encoding="ascii")
+        target = folder / "result.mp4"
+        _run_ffmpeg(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "concat",
+                "-i",
+                str(listing),
+                "-c",
+                "copy",
+                str(target),
+            ],
+            "story render",
+            600,
+        )
+        target.replace(output)
