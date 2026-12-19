@@ -74,3 +74,21 @@ def test_inspect_synthetic_video(
     manifest.write_bytes(doc.model_dump_json().encode())
     assert main(["focus", str(manifest), "--start", "0", "--duration", "0.32"]) == 0
     assert len(json.loads(capsys.readouterr().out)) == 3
+
+    offline = tmp_path / "offline.semantic.json"
+    assert (
+        main(
+            [
+                "analyze",
+                str(output),
+                "--provider",
+                "offline",
+                "--include",
+                "checksum",
+                "-o",
+                str(offline),
+            ]
+        )
+        == 0
+    )
+    assert main(["verify", str(offline)]) == 0

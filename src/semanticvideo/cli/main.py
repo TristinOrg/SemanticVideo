@@ -32,6 +32,7 @@ from semanticvideo.providers import (
     OpenAIShotDescriber,
     OpenAITranscriber,
 )
+from semanticvideo.providers.local import Offline
 from semanticvideo.retrieval import load_index, read_documents, search, write_index
 from semanticvideo.storage import atomic_text
 
@@ -106,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     analyze_parser.add_argument(
         "--provider",
-        choices=("auto", "openai", "json", "agent"),
+        choices=("auto", "offline", "openai", "json", "agent"),
         default="auto",
         help="Description provider (default: auto).",
     )
@@ -642,7 +643,7 @@ def _frame_count(value: str) -> int:
 
 def _description_provider(
     args: Any,
-) -> JsonFileShotDescriber | OpenAIShotDescriber | AgentResponseProvider:
+) -> JsonFileShotDescriber | OpenAIShotDescriber | AgentResponseProvider | Offline:
     provider = args.provider
     if provider == "auto":
         if args.agent_response is not None:
@@ -669,6 +670,8 @@ def _description_provider(
         raise SemanticVideoError(
             "--descriptions cannot be combined with --provider openai"
         )
+    if provider == "offline":
+        return Offline()
     return OpenAIShotDescriber(model=args.model)
 
 
