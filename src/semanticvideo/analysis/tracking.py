@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from fractions import Fraction
 from importlib import import_module
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from semanticvideo.analysis.incremental import exact
@@ -69,6 +70,31 @@ def similarity(a: Detection, b: Detection) -> float:
     return 0.55 * overlap + 0.45 * max(0.0, 1 - 2 * distance)
 
 
+def infer_frame(cv: Any, net: Any, image: Any, threshold: float) -> list[Detection]:
+    """Run a single BGR frame through the loaded MobileNet-SSD network."""
+    h, w = image.shape[:2]
+    net.setInput(cv.dnn.blobFromImage(image, 1 / 127.5, (300, 300), (127.5,) * 3))
+    found = []
+    for row in net.forward()[0, 0]:
+        score = float(row[2])
+        if score < threshold:
+            continue
+        a, b, c, d = (min(1.0, max(0.0, float(n))) for n in row[3:7])
+        crop = image[int(b * h) : int(d * h), int(a * w) : int(c * w)]
+        if crop.size == 0:
+            continue
+        hist = cv.calcHist([crop], [0, 1, 2], None, [4, 4, 4], [0, 256] * 3).flatten()
+        found.append(
+            Detection(
+                VOC[int(row[1])],
+                score,
+                SpatialRegion(x=a, y=b, width=c - a, height=d - b),
+                tuple(float(x) for x in hist / hist.sum()),
+            )
+        )
+    return found
+
+
 def detect(
     source: Path, config: Path, weights: Path, rate: float, threshold: float
 ) -> Iterator[tuple[Fraction, list[Detection]]]:
@@ -92,30 +118,7 @@ def detect(
             ok, image = video.retrieve()
             if not ok:
                 raise ValueError("missing video frame")
-            h, w = image.shape[:2]
-            net.setInput(
-                cv.dnn.blobFromImage(image, 1 / 127.5, (300, 300), (127.5,) * 3)
-            )
-            found = []
-            for row in net.forward()[0, 0]:
-                score = float(row[2])
-                if score < threshold:
-                    continue
-                a, b, c, d = (min(1.0, max(0.0, float(n))) for n in row[3:7])
-                crop = image[int(b * h) : int(d * h), int(a * w) : int(c * w)]
-                if crop.size == 0:
-                    continue
-                hist = cv.calcHist(
-                    [crop], [0, 1, 2], None, [4, 4, 4], [0, 256] * 3
-                ).flatten()
-                found.append(
-                    Detection(
-                        VOC[int(row[1])],
-                        score,
-                        SpatialRegion(x=a, y=b, width=c - a, height=d - b),
-                        tuple(float(x) for x in hist / hist.sum()),
-                    )
-                )
+            found = infer_frame(cv, net, image, threshold)
             yield Fraction(str(time)).limit_denominator(1000000), found
     finally:
         video.release()
