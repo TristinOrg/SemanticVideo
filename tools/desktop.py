@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -73,11 +74,17 @@ def dependencies():
 def fetch(cache, name, url, sha):
     path = cache / name
     if not path.exists():
-        with urllib.request.urlopen(url, timeout=120) as response:
-            data = response.read()
-        if hashlib.sha256(data).hexdigest() != sha:
-            raise ValueError(f"invalid download for {name}")
-        path.write_bytes(data)
+        with tempfile.TemporaryDirectory(dir=cache) as temp:
+            partial = Path(temp) / name
+            with (
+                urllib.request.urlopen(url, timeout=180) as response,
+                partial.open("wb") as target,
+            ):
+                shutil.copyfileobj(response, target)
+            with partial.open("rb") as handle:
+                if hashlib.file_digest(handle, "sha256").hexdigest() != sha:
+                    raise ValueError(f"invalid download for {name}")
+            partial.replace(path)
     with path.open("rb") as handle:
         if hashlib.file_digest(handle, "sha256").hexdigest() != sha:
             raise ValueError(f"invalid cached asset {path}")
@@ -137,7 +144,60 @@ def compile_app(directory, smoke=False):
     subprocess.run(options, check=True)
 
 
-def assemble(cache, folder):
+QWEN = (
+    "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/"
+    "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/"
+)
+CAPTION_ASSETS = {
+    "Qwen3.5-0.8B-Q4_K_M.gguf": (
+        QWEN + "Qwen3.5-0.8B-Q4_K_M.gguf",
+        "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+    ),
+    "mmproj-F16.gguf": (
+        QWEN + "mmproj-F16.gguf",
+        "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453",
+    ),
+    "llama-cpu.zip": (
+        "https://github.com/ggml-org/llama.cpp/releases/download/b10831/"
+        "llama-b10831-bin-win-cpu-x64.zip",
+        "f44cd1d1206c1ad247f67e63651f7aac2b6137985fd2fcf0e94923adbc94b9b7",
+    ),
+    "llama-LICENSE.txt": (
+        "https://raw.githubusercontent.com/ggml-org/llama.cpp/b10831/LICENSE",
+        "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+    ),
+    "Qwen-LICENSE.txt": (
+        "https://huggingface.co/Qwen/Qwen3.5-0.8B/raw/main/LICENSE",
+        "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+    ),
+}
+
+
+def bundle_captions(cache, runtime, notices):
+    local = runtime / "caption"
+    local.mkdir()
+    for name, (url, sha) in CAPTION_ASSETS.items():
+        path = fetch(cache, name, url, sha)
+        notices.append(f"{name}  {sha}  {url}")
+        if name == "llama-cpu.zip":
+            with zipfile.ZipFile(path) as archive:
+                for item in archive.namelist():
+                    if item.startswith("ggml-cpu-") or item in {
+                        "llama-mtmd-cli.exe",
+                        "libomp.dll",
+                        "LICENSE-LLVM-OpenMP",
+                        "ggml-base.dll",
+                        "ggml.dll",
+                        "llama.dll",
+                        "mtmd.dll",
+                        "llama-common.dll",
+                    }:
+                        archive.extract(item, local)
+        else:
+            shutil.copyfile(path, local / name)
+
+
+def assemble(cache, folder, captions=False):
     runtime = folder / "runtime"
     runtime.mkdir(parents=True)
     compile_app(folder)
@@ -150,6 +210,9 @@ def assemble(cache, folder):
                 archive.extractall(runtime)
         else:
             shutil.copyfile(path, runtime / name)
+    if captions:
+        bundle_captions(cache, runtime, notices)
+        shutil.copyfile(UI / "caption.py", runtime / "caption.py")
     shutil.copytree(
         ROOT / "src/semanticvideo",
         runtime / "semanticvideo",
@@ -195,6 +258,33 @@ def verify(archive, video, base):
         check=True,
         env=env,
     )
+    if (folder / "runtime/caption").is_dir():
+        report = base / "离线 结果"
+        subprocess.run(
+            [
+                folder / "runtime/python.exe",
+                "-I",
+                "-B",
+                "-m",
+                "worker",
+                clip,
+                report,
+                "--settings",
+            ],
+            input=json.dumps({"provider": "bundled", "limit": 1}).encode(),
+            stdout=subprocess.PIPE,
+            check=True,
+            timeout=180,
+            env=env,
+        )
+        data = json.loads((report / "video.semantic.json").read_text(encoding="utf8"))
+        (annotation,) = data["annotations"]
+        if (
+            not annotation["value"]["summary"]
+            or annotation["provenance"][0]["source"] != "local_model"
+            or (report / "input.jpg").exists()
+        ):
+            raise ValueError("invalid bundled caption")
     (result,) = (base / "results").iterdir()
     if (
         not (result / "Studio.html").is_file()
@@ -203,14 +293,18 @@ def verify(archive, video, base):
         raise ValueError("missing output")
 
 
-def build(output, cache, video):
+def build(output, cache, video, captions=False):
     output.mkdir(exist_ok=True, parents=True)
     cache.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
         folder = base / "bundle"
-        assemble(cache, folder)
-        name = "SemanticVideo-Desktop-windows-x64"
+        assemble(cache, folder, captions)
+        name = (
+            "SemanticVideo-Qwen-windows-x64"
+            if captions
+            else "SemanticVideo-Desktop-windows-x64"
+        )
         archive = Path(shutil.make_archive(str(base / name), "zip", folder))
         verify(archive, video, base)
         shutil.copyfile(archive, output / archive.name)
@@ -221,5 +315,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--cache", type=Path, default=ROOT / "build/desktop")
+    parser.add_argument("--captions", action="store_true")
     parser.add_argument("--video", type=Path)
     build(**vars(parser.parse_args()))
