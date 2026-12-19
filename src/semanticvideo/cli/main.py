@@ -270,6 +270,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Keep interest ranking instead of restoring source order.",
     )
+    plan_parser.add_argument("--bpm", type=_positive_float)
+    plan_parser.add_argument("--protect-speech", action="store_true")
     plan_parser.add_argument("--name", default="Automatic rough cut")
 
     render_parser = commands.add_parser(
@@ -459,6 +461,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 minimum_clip_seconds=args.minimum_clip_duration,
                 maximum_clip_seconds=args.maximum_clip_duration,
                 preserve_source_order=not args.ranked_order,
+                bpm=args.bpm,
+                protect_speech=args.protect_speech,
                 name=args.name,
             )
             updated = add_edit_plan(document, plan)

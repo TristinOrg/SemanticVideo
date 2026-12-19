@@ -34,6 +34,8 @@ def create_edit_plan(
     minimum_clip_seconds: float = 0.5,
     maximum_clip_seconds: float | None = None,
     preserve_source_order: bool = True,
+    bpm: float | None = None,
+    protect_speech: bool = False,
     name: str = "Automatic rough cut",
 ) -> EditPlan:
     """Select usable, non-duplicate shots and satisfy an optional duration target."""
@@ -62,6 +64,14 @@ def create_edit_plan(
     if preserve_source_order:
         selected.sort(key=lambda item: item.source_range.start_fraction)
 
+    if bpm is not None and bpm <= 0:
+        raise ValueError("bpm must be positive")
+    if bpm is not None or protect_speech:
+        selected = _pace(
+            document, selected, bpm, protect_speech, Fraction(str(minimum_clip_seconds))
+        )
+        if not selected:
+            raise EditPlanningError("no safe cut satisfies pacing constraints")
     clips = tuple(
         EditClip(
             id=f"edit.clip.{index + 1:04d}",
@@ -88,6 +98,8 @@ def create_edit_plan(
         parameters={
             "minimum_clip_seconds": minimum_clip_seconds,
             "maximum_clip_seconds": maximum_clip_seconds,
+            "bpm": bpm,
+            "protect_speech": protect_speech,
             "preserve_source_order": preserve_source_order,
         },
     )
@@ -222,3 +234,56 @@ def _fit_duration(
 
 def _time(value: Fraction) -> RationalTime:
     return RationalTime(value=value.numerator, rate=value.denominator)
+
+
+def _pace(
+    document: SemanticVideoDocument,
+    candidates: list[_Candidate],
+    bpm: float | None,
+    protect: bool,
+    minimum: Fraction,
+) -> list[_Candidate]:
+    from dataclasses import replace
+
+    speech = (
+        [
+            a.time_range
+            for a in document.annotations
+            if a.kind == "speech" and a.status != "rejected"
+        ]
+        if protect
+        else []
+    )
+    step = Fraction(60) / Fraction(str(bpm)) if bpm else None
+    result = []
+    for candidate in candidates:
+        span = candidate.source_range
+        start = span.start_fraction
+        end = span.end_fraction
+        for utterance in sorted(speech, key=lambda s: s.start_fraction):
+            if utterance.start_fraction < start < utterance.end_fraction:
+                start = utterance.end_fraction
+        while end - start >= minimum:
+            if step:
+                end = start + ((end - start) // step) * step
+            if end - start < minimum:
+                break
+            crossing = [
+                s.start_fraction
+                for s in speech
+                if s.start_fraction < end < s.end_fraction
+            ]
+            if crossing:
+                end = min(crossing)
+                continue
+            result.append(
+                replace(
+                    candidate,
+                    source_range=TimeRange(
+                        start=_time(start), duration=_time(end - start)
+                    ),
+                    reason=candidate.reason + "; paced",
+                )
+            )
+            break
+    return result

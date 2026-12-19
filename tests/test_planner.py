@@ -156,7 +156,7 @@ def test_otio(tmp_path: Path) -> None:
 
 
 def test_fcpxml(tmp_path: Path) -> None:
-    import xml.etree.ElementTree as xml
+    import xml.etree.ElementTree as ET
 
     from semanticvideo.editing.interchange import export_fcpxml
 
@@ -165,7 +165,31 @@ def test_fcpxml(tmp_path: Path) -> None:
     doc = SemanticVideoDocument.model_validate(data)
     out = tmp_path / "cut.fcpxml"
     export_fcpxml(doc, create_edit_plan(doc), out)
-    assert [e.attrib["offset"] for e in xml.parse(out).iter("asset-clip")] == [
+    assert [e.attrib["offset"] for e in ET.parse(out).iter("asset-clip")] == [
         "0s",
         "4s",
     ]
+
+
+def test_pace() -> None:
+    data = _document().model_dump(mode="json")
+    data["annotations"].append(
+        {
+            "id": "speech",
+            "kind": "speech",
+            "status": "human_authored",
+            "provenance": [],
+            "value": {"text": "hello", "language": "en"},
+            "time_range": {
+                "start": {"value": 6, "rate": 1},
+                "duration": {"value": 2, "rate": 1},
+            },
+        }
+    )
+    plan = create_edit_plan(
+        SemanticVideoDocument.model_validate(data),
+        bpm=120,
+        maximum_clip_seconds=3.8,
+        protect_speech=True,
+    )
+    assert [c.source_range.duration.seconds for c in plan.clips] == [2, 3.5]
