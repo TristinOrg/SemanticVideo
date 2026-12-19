@@ -74,6 +74,7 @@ def parse_scene(text: str) -> ShotDescription:
         for t in tags["visible_text"]
         if t not in other
         and len(t) > 1
+        and not any(t in s for s in other)
         and any(c.isalnum() for c in t)
         and t not in {"无可见文字", "无可见文本"}
     )

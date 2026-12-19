@@ -177,6 +177,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Representative frames sampled inside each shot, 1-9 (default: 3).",
     )
     analyze_parser.add_argument(
+        "--refresh-missing",
+        action="append",
+        default=[],
+        help="Retry cached shots missing this visual field.",
+    )
+    analyze_parser.add_argument(
         "--interval-seconds",
         type=float,
         help="Subdivide detected shots for single-frame interval analysis.",
@@ -517,6 +523,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 minimum_shot_duration=args.minimum_shot_duration,
                 frames_per_shot=args.frames_per_shot,
                 interval_seconds=args.interval_seconds,
+                refresh_missing=tuple(args.refresh_missing),
                 subtitles=args.subtitles,
                 rough_cut_seconds=args.rough_cut_seconds,
                 language=args.language,

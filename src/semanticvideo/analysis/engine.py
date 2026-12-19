@@ -21,6 +21,7 @@ class Engine:
         price: float = 0,
         budget: float | None = None,
         rpm: float | None = None,
+        refresh_missing: tuple[str, ...] = (),
     ):
         if (
             not isfinite(price)
@@ -38,6 +39,7 @@ class Engine:
         self.budget = Decimal(str(budget)) if budget is not None else None
         self.interval = 60 / rpm if rpm else 0
         self.next_call = 0.0
+        self.refresh_missing = refresh_missing
         self.provider = provider
         self.language = language
         self.cache = None if provider.source == ProvenanceSource.IMPORT else cache
@@ -49,13 +51,15 @@ class Engine:
     def describe(
         self, shot: str, span: TimeRange, frames: tuple[Path, ...]
     ) -> ShotDescription:
+        cached = None
         key = ""
         if self.cache:
             key = self.cache.key(self.provider, shot, span, frames, self.language)
-            if result := self.cache.read(key):
+            cached = self.cache.read(key)
+            if cached and all(getattr(cached, k) for k in self.refresh_missing):
                 with self.lock:
                     self.hits += 1
-                return result
+                return cached
         with self.lock:
             if (self.limit is not None and self.calls >= self.limit) or (
                 self.budget is not None and self.price * (self.calls + 1) > self.budget
@@ -66,6 +70,14 @@ class Engine:
                 sleep(max(0.0, self.next_call - monotonic()))
                 self.next_call = monotonic() + self.interval
         result = self.provider.describe(shot, frames, language=self.language)
+        if cached:
+            result = cached.model_copy(
+                update={
+                    field: getattr(result, field)
+                    for field in self.refresh_missing
+                    if not getattr(cached, field) and getattr(result, field)
+                }
+            )
         if self.cache:
             self.cache.write(key, result)
         return result

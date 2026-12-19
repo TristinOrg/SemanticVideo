@@ -118,12 +118,13 @@ def test_profile(tmp_path: Path) -> None:
     cues.write_text("1\n00:00:00,100 --> 00:00:00,800\nVoice")
     progress: list[int] = []
 
-    def run() -> SemanticVideoDocument:
+    def run(fields: tuple[str, ...] = ()) -> SemanticVideoDocument:
         return analyze_video(
             path,
             describer=Fixture(),
             subtitles=cues,
             interval_seconds=1,
+            refresh_missing=fields,
             rough_cut_seconds=2,
             cache_path=tmp_path / "cache",
             evidence_directory=tmp_path,
@@ -152,3 +153,8 @@ def test_profile(tmp_path: Path) -> None:
     assert any(
         c.name == "transcript" and c.status == "failed" for c in again.capabilities
     )
+
+    assert run(("subjects",)).analysis_runs[0].parameters["description_calls"] == 0
+    assert run(("actions",)).analysis_runs[0].parameters["description_calls"] == 2
+    with pytest.raises(ValueError):
+        run(("nonsense",))

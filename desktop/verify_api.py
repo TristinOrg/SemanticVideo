@@ -160,7 +160,8 @@ def verify(runtime, clip, base):
                 "-c",
                 "from vision import SpeechEndpoint;import sys,json,pathlib;"
                 "p=SpeechEndpoint(json.load(sys.stdin));"
-                "assert p.transcribe(pathlib.Path(sys.argv[1])).segments[0].text=='hello'",
+                "r=p.transcribe(pathlib.Path(sys.argv[1]));"
+                "assert r.segments[0].text=='hello'",
                 audio,
             ],
             input=json.dumps(config).encode(),

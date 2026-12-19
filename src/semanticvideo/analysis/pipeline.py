@@ -124,6 +124,7 @@ def analyze_video(
     max_requests: int | None = None,
     cache_path: Path | None = None,
     interval_seconds: float | None = None,
+    refresh_missing: tuple[str, ...] = (),
     rough_cut_seconds: float | None = None,
     sample_limit: int | None = None,
     progress: Callable[[int, int], None] | None = None,
@@ -131,6 +132,12 @@ def analyze_video(
 ) -> SemanticVideoDocument:
     """Generate one reusable, time-aligned SemanticVideo JSON document."""
 
+    if refresh_missing and (
+        not cache_path
+        or set(refresh_missing)
+        - set(SceneInfo.model_fields).difference({"summary", "description"})
+    ):
+        raise ValueError("refresh requires a cache and supported visual fields")
     if (sound_model is None) != (sound_labels is None):
         raise ValueError("supply both --sound-model and --sound-labels")
     invalid = set(include) - INCLUDE_CHOICES
@@ -250,6 +257,7 @@ def analyze_video(
         request_cost,
         budget,
         rpm,
+        refresh_missing,
     )
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []
@@ -923,6 +931,7 @@ def analyze_video(
             "adaptive_frames": adaptive_frames,
             "maximum_frame_interval_seconds": maximum_frame_interval_seconds,
             "language": language,
+            "refresh_missing": list(refresh_missing),
             "cache_hits": engine.hits,
             "description_calls": engine.calls,
             "estimated_visual_cost": str(engine.price * engine.calls),
