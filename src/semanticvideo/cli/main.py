@@ -365,6 +365,11 @@ def build_parser() -> argparse.ArgumentParser:
     evaluation.add_argument("manifest", type=Path)
     evaluation.add_argument("labels", type=Path)
     evaluation.add_argument("--limit", type=_positive_int, default=10)
+    studio = commands.add_parser(
+        "studio", help="Create a standalone offline review workspace."
+    )
+    studio.add_argument("manifest", type=Path)
+    studio.add_argument("-o", "--output", required=True, type=Path)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -604,6 +609,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     evaluate(_read_document(args.manifest), args.labels, args.limit)
                 )
             )
+            return 0
+        if args.command == "studio":
+            from semanticvideo.studio import export_studio
+
+            export_studio(_read_document(args.manifest), args.output)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

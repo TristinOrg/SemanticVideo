@@ -79,3 +79,16 @@ def test_benchmark() -> None:
     doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
     assert evaluate(doc, judgments, 1)["recall@1"] == 1
     assert main(["evaluate", str(example), str(judgments)]) == 0
+
+
+def test_studio(tmp_path: Path) -> None:
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    path = tmp_path / "test.json"
+    data = doc.model_dump()
+    data["extensions"]["org.test"] = "<" + "/script><script>alert(1)"
+    path.write_bytes(
+        SemanticVideoDocument.model_validate(data).model_dump_json().encode()
+    )
+    html = tmp_path / "studio.html"
+    assert main(["studio", str(path), "-o", str(html)]) == 0
+    assert "</script><script>alert" not in html.read_text(encoding="utf-8")

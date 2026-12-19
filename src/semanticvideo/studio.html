@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; img-src blob:">
+<title>SemanticVideo Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1116;color:#eaf0f3;font:15px/1.55 system-ui,sans-serif;--mint:#77e6c1;--line:#29333e;--soft:#9aabba}
+header,section,footer{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header{padding:20px 5vw;border-bottom:1px solid var(--line)}
+b{font-size:19px;letter-spacing:-.6px}i{font-style:normal;color:var(--mint)}
+main{width:min(90vw,1450px);margin:38px auto}small,time,output{font:12px ui-monospace,Consolas,monospace;color:var(--soft)}
+button,label,input{color:inherit;border:1px solid #394652;border-radius:7px;padding:9px 14px;background:#151e26;font:inherit;cursor:pointer}
+button:hover,label:hover{border-color:var(--mint)}input{width:100%;cursor:text;padding:14px}input[type=file]{display:none}
+h1{font-size:clamp(20px,3vw,38px);letter-spacing:-1.4px;margin:0;overflow-wrap:anywhere}h2{font-size:16px;font-weight:550;margin:0}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:30px;margin:24px 0}
+article,aside{min-width:0}article{border:1px solid var(--line);padding:22px;background:#121a22;border-radius:12px;align-self:start}
+#quote{font-size:clamp(19px,2.1vw,32px);line-height:1.3;letter-spacing:-.6px;margin:25px 0;overflow-wrap:anywhere}
+#stage{aspect-ratio:16/8;background:radial-gradient(ellipse at 93% 3%,#23494a,transparent 60%),linear-gradient(120deg,#18272e,#10161e);padding:28px;display:grid;align-content:center;border-radius:7px}
+video{width:100%;aspect-ratio:16/8;background:black}#list{max-height:510px;overflow:auto}
+.row{display:block;text-align:left;width:100%;padding:16px;margin:9px 0;border:1px solid var(--line);background:#121a22;overflow-wrap:anywhere}
+.row.active{border-color:#59cfa4;background:#142926}.row section{justify-content:space-between;margin-bottom:6px}
+#rail{height:34px;position:relative;background:repeating-linear-gradient(90deg,#263340 0 1px,transparent 1px 5%);border-bottom:1px solid #425262;margin:18px 0 8px}
+#rail button{position:absolute;padding:0;min-width:2px;height:20px;top:7px;background:#628699;border:0;border-radius:2px}
+#rail .active{background:var(--mint);z-index:1}footer{justify-content:space-between}pre{white-space:pre-wrap;word-break:break-word;color:#b8c9d8;max-height:250px;overflow:auto}
+details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{background:var(--mint);color:#142522;font-weight:600}#review{margin-top:20px}
+@media(max-width:780px){.grid{grid-template-columns:1fr}header{gap:8px}header small{display:none}main{margin:20px auto}}
+</style>
+<header><b><i>▶</i> SemanticVideo <i>Studio</i></b><small style="margin-right:auto">LOCAL REVIEW</small>
+<label>Open video<input id="file" type="file" accept="video/*"></label><button id="save">Save reviewed JSON</button></header>
+<main>
+<section style="justify-content:space-between"><h1 id="title"></h1><output id="stats"></output></section>
+<div class="grid"><article>
+<video controls hidden></video>
+<div id="stage"><small id="stamp"></small><div id="quote"></div><small>Open the source video to preview this interval.</small></div>
+<div id="rail"></div><footer><time>00:00</time><i id="position"></i><time id="end"></time></footer>
+<section id="review"><button id="approve">Approve</button><button id="reject">Reject</button><output id="status"></output></section>
+<details><summary>Inspect source and provenance</summary><pre id="details"></pre></details>
+</article><aside>
+<input type="search" placeholder="Search descriptions, speech, places…" aria-label="Search observations" id="search">
+<footer style="margin:16px 0"><h2>Observations</h2><output id="total"></output></footer>
+<div id="list"></div>
+</aside></div>
+<details><summary>Analysis coverage and run history</summary><pre id="runs"></pre></details>
+</main>
+<script type="application/json" id="data">__MANIFEST__</script>
+<script>
+const $=id=>document.getElementById(id),doc=JSON.parse($('data').textContent)
+const sec=t=>t.value/t.rate,clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+(n%60).toFixed(2).padStart(5,'0')
+const duration=sec(doc.media.duration), video=document.querySelector('video')
+const items=[...doc.annotations,...doc.moments,...doc.summaries].sort((a,b)=>sec(a.time_range.start)-sec(b.time_range.start))
+let current=items[0],src
+$('title').textContent=doc.media.uri.split(/[\\/]/).pop()
+const count=(n,word)=>n+' '+word+(n===1?'':'s')
+$('stats').textContent=[count(doc.segments.length,'segment'),count(doc.moments.length,'moment'),count(doc.artifacts.length,'artifact')].join('  /  ')
+$('runs').textContent=JSON.stringify([doc.capabilities,doc.analysis_runs],null,2)
+$('end').textContent=clock(duration)
+function caption(r){
+ const v=r.value||r
+ if(r.kind==='quality')return Object.entries(v).filter(([,n])=>n!=null).map(([k,n])=>k.replaceAll('_',' ')+' '+(typeof n==='number'?Math.round(100*n)+'%':n?'yes':'no')).join(' · ')
+ if(r.kind==='audio')return [v.summary,v.mean_volume_dbfs==null?'':v.mean_volume_dbfs+' dBFS',...(v.sound_events||[])].filter(Boolean).join(' · ')
+ return v.summary||v.text||v.name||v.description||v.label||v.reasons?.join(' · ')||JSON.stringify(v)
+}
+function select(r){
+ current=r
+ const t=sec(r.time_range.start),d=sec(r.time_range.duration)
+ $('stamp').textContent=(r.kind||r.level||'moment').toUpperCase()+'   /   '+clock(t)
+ $('quote').textContent=caption(r)
+ $('position').textContent=clock(t)+' – '+clock(t+d)
+ $('details').textContent=JSON.stringify(r,null,2)
+ $('review').style.display=r.status?'flex':'none'
+ $('status').textContent=r.status?.replaceAll('_',' ')||''
+ if(src)video.currentTime=t
+ for(const b of document.querySelectorAll('[data-id]'))b.classList.toggle('active',b.dataset.id===r.id)
+}
+function draw(){
+ const q=$('search').value.toLowerCase().trim()
+ const rows=items.filter(r=>JSON.stringify(r).toLowerCase().includes(q))
+ $('list').replaceChildren();$('rail').replaceChildren()
+ $('total').textContent=rows.length+' of '+items.length
+ for(const r of rows){
+  const start=sec(r.time_range.start),span=sec(r.time_range.duration)
+  const button=document.createElement('button')
+  button.dataset.id=r.id
+  button.onclick=()=>select(r)
+  const bar=button.cloneNode()
+  bar.onclick=button.onclick;bar.title=caption(r);bar.style.left=start/duration*100+'%';bar.style.width=span/duration*100+'%'
+  $('rail').append(bar)
+  button.className='row'
+  const header=document.createElement('section'),tag=document.createElement('i'),time=document.createElement('time')
+  tag.textContent=r.kind||r.level||'moment';time.textContent=clock(start)+'  /  '+span.toFixed(2)+'s'
+  header.append(tag,time);button.append(header,document.createTextNode(caption(r)))
+  $('list').append(button)
+ }
+ if(rows.length)select(rows.includes(current)?current:rows[0])
+ else { $('review').style.display='none'; $('quote').textContent=items.length?'No matching observations':'No timed observations'; $('stamp').textContent=''; $('position').textContent=''; $('details').textContent='' }
+}
+$('file').onchange=e=>{
+ const f=e.target.files[0];if(!f)return
+ if(src)URL.revokeObjectURL(src)
+ src=URL.createObjectURL(f);video.src=src;video.hidden=false;$('stage').style.display='none'
+ video.onloadedmetadata=()=>{if(current)select(current)}
+}
+$('search').oninput=draw
+for(const [id,status] of [['approve','human_reviewed'],['reject','rejected']]){
+ $(id).onclick=()=>{
+  if(!current?.status)return
+  const now=new Date().toISOString()
+  const history=doc.extensions['org.semanticvideo.reviews']??=[]
+  history.push({id:current.id,time:now,previous:current.status,decision:status,note:'Studio'})
+  doc.generated_at=now;current.status=status
+  current.provenance.push({source:'manual',generated_at:now});select(current)
+ }
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}))
+ a.download='reviewed.semantic.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+draw()
+</script></html>
