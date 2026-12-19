@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -97,6 +98,7 @@ def analyze_video(
     adaptive_frames: bool = False,
     maximum_frame_interval_seconds: float = 8.0,
     evidence_directory: Path | None = None,
+    workers: int = 1,
     max_requests: int | None = None,
     cache_path: Path | None = None,
     artifact_uri_base: Path | None = None,
@@ -162,10 +164,29 @@ def analyze_video(
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []
     transcript_result = transcript
-    with tempfile.TemporaryDirectory(prefix="semanticvideo-") as temp_directory:
+    with (
+        tempfile.TemporaryDirectory(prefix="semanticvideo-") as temp_directory,
+        ThreadPoolExecutor(max_workers=workers) as pool,
+    ):
         temporary_directory = Path(temp_directory)
         frame_directory = evidence_directory or temporary_directory
         frame_directory.mkdir(parents=True, exist_ok=True)
+
+        def observe(
+            index: int,
+            time_range: TimeRange,
+            timestamps: tuple[RationalTime, ...],
+            frame_tuple: tuple[Path, ...],
+        ) -> _ShotObservation:
+            return _ShotObservation(
+                index,
+                time_range,
+                timestamps,
+                engine.describe(f"shot.{index:04d}", time_range, frame_tuple),
+                analyze_representative_frames(frame_tuple),
+            )
+
+        pending = []
         for index, time_range in enumerate(ranges, start=1):
             shot_id = f"shot.{index:04d}"
             timestamps = layout[shot_id][1]
@@ -208,16 +229,12 @@ def analyze_video(
                             metadata={"shot_id": shot_id},
                         )
                     )
-            frame_tuple = tuple(frames)
-            observations.append(
-                _ShotObservation(
-                    index=index,
-                    time_range=time_range,
-                    representative_times=timestamps,
-                    description=engine.describe(shot_id, time_range, frame_tuple),
-                    frame_signals=analyze_representative_frames(frame_tuple),
-                )
+            pending.append(
+                pool.submit(observe, index, time_range, timestamps, tuple(frames))
             )
+            if len(pending) >= workers:
+                observations.append(pending.pop(0).result())
+        observations.extend(job.result() for job in pending)
         if transcriber is not None:
             audio_file = temporary_directory / "transcription.mp3"
             extract_audio(

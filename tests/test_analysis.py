@@ -387,3 +387,6 @@ def test_request_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     configure_pipeline(monkeypatch, source)
     with pytest.raises(ValueError, match="budget"):
         pipeline.analyze_video(source, describer=StubDescriber(), max_requests=1)
+
+    doc = pipeline.analyze_video(source, describer=StubDescriber(), workers=2)
+    assert [s.id for s in doc.segments] == ["shot.0001", "shot.0002"]
