@@ -83,6 +83,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Resume successful visual requests from this SQLite file.",
     )
+    analyze_parser.add_argument(
+        "--max-requests", type=_positive_int, help="Cap uncached visual requests."
+    )
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -361,6 +364,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 evidence_directory=args.evidence_dir,
                 artifact_uri_base=output.parent,
                 cache_path=args.cache,
+                max_requests=args.max_requests,
             )
             rendered = document.model_dump_json(
                 indent=None if args.compact else 2,

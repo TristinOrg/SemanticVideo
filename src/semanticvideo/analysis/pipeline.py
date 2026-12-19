@@ -97,6 +97,7 @@ def analyze_video(
     adaptive_frames: bool = False,
     maximum_frame_interval_seconds: float = 8.0,
     evidence_directory: Path | None = None,
+    max_requests: int | None = None,
     cache_path: Path | None = None,
     artifact_uri_base: Path | None = None,
 ) -> SemanticVideoDocument:
@@ -153,7 +154,10 @@ def analyze_video(
         else {}
     )
     engine = Engine(
-        describer, language, ShotCache(cache_path, media_path) if cache_path else None
+        describer,
+        language,
+        ShotCache(cache_path, media_path) if cache_path else None,
+        max_requests,
     )
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []

@@ -379,3 +379,11 @@ def test_resume_after_interruption(
     assert calls == ["shot.0001", "shot.0002", "shot.0002"]
     run("zh")
     assert len(calls) == 5
+
+
+def test_request_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "a.mp4"
+    source.write_bytes(b"test")
+    configure_pipeline(monkeypatch, source)
+    with pytest.raises(ValueError, match="budget"):
+        pipeline.analyze_video(source, describer=StubDescriber(), max_requests=1)
