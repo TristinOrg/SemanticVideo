@@ -459,3 +459,22 @@ def test_warm_cache_skips_decode(
     ):
         monkeypatch.setattr(pipeline, name, fail)
     run()
+
+
+def test_visual_cost(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "a.mp4"
+    source.write_bytes(b"test")
+    configure_pipeline(monkeypatch, source)
+    with pytest.raises(ValueError, match="budget"):
+        pipeline.analyze_video(
+            source, describer=StubDescriber(), request_cost=0.1, budget=0.19
+        )
+    doc = pipeline.analyze_video(
+        source,
+        describer=StubDescriber(),
+        workers=2,
+        request_cost=0.1,
+        budget=0.2,
+        rpm=60000,
+    )
+    assert doc.analysis_runs[0].parameters["estimated_visual_cost"] == "0.2"

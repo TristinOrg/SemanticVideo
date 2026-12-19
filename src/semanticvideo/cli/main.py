@@ -100,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Sample within-shot visual changes.",
     )
+    analyze_parser.add_argument("--request-cost", type=_positive_float, default=0.0)
+    analyze_parser.add_argument("--budget", type=_non_negative_float)
+    analyze_parser.add_argument("--rpm", type=_positive_float)
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -470,6 +473,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 cache_path=args.cache,
                 workers=args.workers,
                 max_requests=args.max_requests,
+                request_cost=args.request_cost,
+                budget=args.budget,
+                rpm=args.rpm,
             )
             rendered = document.model_dump_json(
                 indent=None if args.compact else 2,

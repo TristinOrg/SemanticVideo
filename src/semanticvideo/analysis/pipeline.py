@@ -104,6 +104,9 @@ def analyze_video(
     maximum_frame_interval_seconds: float = 8.0,
     evidence_directory: Path | None = None,
     workers: int = 1,
+    request_cost: float = 0,
+    budget: float | None = None,
+    rpm: float | None = None,
     max_requests: int | None = None,
     cache_path: Path | None = None,
     artifact_uri_base: Path | None = None,
@@ -188,6 +191,9 @@ def analyze_video(
         language,
         checkpoints,
         max_requests,
+        request_cost,
+        budget,
+        rpm,
     )
     observations: list[_ShotObservation] = []
     artifacts: list[Artifact] = []
@@ -677,6 +683,10 @@ def analyze_video(
             "language": language,
             "cache_hits": engine.hits,
             "description_calls": engine.calls,
+            "estimated_visual_cost": str(engine.price * engine.calls),
+            "unit_cost": request_cost,
+            "visual_budget": budget,
+            "requests_per_minute": rpm,
             "include": sorted(include),
         },
         annotation_ids=all_annotation_ids,

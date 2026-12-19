@@ -1,7 +1,10 @@
 """Per-shot execution with optional restart checkpoints."""
 
+from decimal import Decimal
+from math import isfinite
 from pathlib import Path
 from threading import Lock
+from time import monotonic, sleep
 
 from semanticvideo.analysis.cache import ShotCache
 from semanticvideo.analysis.types import ShotDescriber, ShotDescription
@@ -15,7 +18,26 @@ class Engine:
         language: str,
         cache: ShotCache | None,
         limit: int | None = None,
+        price: float = 0,
+        budget: float | None = None,
+        rpm: float | None = None,
     ):
+        if (
+            not isfinite(price)
+            or price < 0
+            or (
+                budget is not None and (not isfinite(budget) or budget < 0 or not price)
+            )
+        ):
+            raise ValueError(
+                "budget requires positive cost per request and nonnegative amount"
+            )
+        if rpm is not None and (not isfinite(rpm) or rpm <= 0):
+            raise ValueError("invalid rate")
+        self.price = Decimal(str(price))
+        self.budget = Decimal(str(budget)) if budget is not None else None
+        self.interval = 60 / rpm if rpm else 0
+        self.next_call = 0.0
         self.provider = provider
         self.language = language
         self.cache = None if provider.source == ProvenanceSource.IMPORT else cache
@@ -35,9 +57,14 @@ class Engine:
                     self.hits += 1
                 return result
         with self.lock:
-            if self.limit is not None and self.calls >= self.limit:
+            if (self.limit is not None and self.calls >= self.limit) or (
+                self.budget is not None and self.price * (self.calls + 1) > self.budget
+            ):
                 raise ValueError("visual request budget exhausted, resume with --cache")
             self.calls += 1
+            if self.interval:
+                sleep(max(0.0, self.next_call - monotonic()))
+                self.next_call = monotonic() + self.interval
         result = self.provider.describe(shot, frames, language=self.language)
         if self.cache:
             self.cache.write(key, result)
