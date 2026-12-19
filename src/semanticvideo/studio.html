@@ -27,14 +27,14 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{backgroun
 @media(max-width:780px){.grid{grid-template-columns:1fr}header{gap:8px}header small{display:none}main{margin:20px auto}}
 </style>
 <header><b><i>▶</i> SemanticVideo <i>Studio</i></b><small style="margin-right:auto">LOCAL REVIEW</small>
-<label>Open video<input id="file" type="file" accept="video/*"></label><button id="save">Save reviewed JSON</button></header>
-<main>
+<label>Open JSON<input id="manifest" type="file" accept=".json"></label><label>Open video<input id="file" type="file" accept="video/*"></label><button id="save">Save reviewed JSON</button></header>
+<main><output id="warning" role="alert"></output>
 <section style="justify-content:space-between"><h1 id="title"></h1><output id="stats"></output></section>
 <div class="grid"><article>
 <video controls hidden></video>
 <div id="stage"><small id="stamp"></small><div id="quote"></div><small>Open the source video to preview this interval.</small></div>
 <div id="rail"></div><footer><time>00:00</time><i id="position"></i><time id="end"></time></footer>
-<section id="review"><button id="approve">Approve</button><button id="reject">Reject</button><output id="status"></output></section>
+<section id="review"><button id="approve">Approve</button><button id="reject">Reject</button><button id="undo" disabled>Undo</button><output id="status"></output></section>
 <details><summary>Inspect source and provenance</summary><pre id="details"></pre></details>
 </article><aside>
 <input type="search" placeholder="Search descriptions, speech, places…" aria-label="Search observations" id="search">
@@ -45,16 +45,33 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{backgroun
 </main>
 <script type="application/json" id="data">__MANIFEST__</script>
 <script>
-const $=id=>document.getElementById(id),doc=JSON.parse($('data').textContent)
+const $=id=>document.getElementById(id)
 const sec=t=>t.value/t.rate,clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+(n%60).toFixed(2).padStart(5,'0')
-const duration=sec(doc.media.duration), video=document.querySelector('video')
-const items=[...doc.annotations,...doc.moments,...doc.summaries].sort((a,b)=>sec(a.time_range.start)-sec(b.time_range.start))
-let current=items[0],src
+const video=document.querySelector('video')
+let doc,duration,items,current,src,changes=[]
+function openDocument(next){
+ if(!next.document_id||!next.media?.uri||!(sec(next.media.duration)>0))throw Error("Expected a SemanticVideo manifest")
+ for(const field of ['annotations','moments','summaries','segments','artifacts','analysis_runs','capabilities'])next[field]??=[]
+ next.extensions??={}
+ const sorted=[...next.annotations,...next.moments,...next.summaries].sort((a,b)=>sec(a.time_range.start)-sec(b.time_range.start))
+ if(sorted.some(x=>!x.id||!Number.isFinite(sec(x.time_range.start))||!(sec(x.time_range.duration)>0)))throw Error("Invalid observation range")
+ if(src){URL.revokeObjectURL(src);src=null;video.removeAttribute('src');video.load();video.hidden=true;$('stage').style.display=''}
+ doc=next;duration=sec(doc.media.duration);items=sorted;current=items[0];changes=[]
+ $('search').value='';$('warning').textContent='';$('undo').disabled=true
 $('title').textContent=doc.media.uri.split(/[\\/]/).pop()
 const count=(n,word)=>n+' '+word+(n===1?'':'s')
 $('stats').textContent=[count(doc.segments.length,'segment'),count(doc.moments.length,'moment'),count(doc.artifacts.length,'artifact')].join('  /  ')
 $('runs').textContent=JSON.stringify([doc.capabilities,doc.analysis_runs],null,2)
 $('end').textContent=clock(duration)
+draw()
+}
+$('manifest').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ if(changes.length&&!confirm("Discard unsaved review changes?"))return
+ try{openDocument(JSON.parse(await f.text()))}
+ catch(error){$('warning').textContent='Cannot open this JSON. '+error.message}
+}
 function caption(r){
  const v=r.value||r
  if(r.kind==='quality')return Object.entries(v).filter(([,n])=>n!=null).map(([k,n])=>k.replaceAll('_',' ')+' '+(typeof n==='number'?Math.round(100*n)+'%':n?'yes':'no')).join(' · ')
@@ -105,6 +122,9 @@ $('search').oninput=draw
 for(const [id,status] of [['approve','human_reviewed'],['reject','rejected']]){
  $(id).onclick=()=>{
   if(!current?.status)return
+  changes.push([current,current.status,doc.generated_at])
+  current.provenance??=[]
+  $('undo').disabled=false
   const now=new Date().toISOString()
   const history=doc.extensions['org.semanticvideo.reviews']??=[]
   history.push({id:current.id,time:now,previous:current.status,decision:status,note:'Studio'})
@@ -112,10 +132,17 @@ for(const [id,status] of [['approve','human_reviewed'],['reject','rejected']]){
   current.provenance.push({source:'manual',generated_at:now});select(current)
  }
 }
+$('undo').onclick=()=>{
+ if(!changes.length)return
+ const [record,previous,generated]=changes.pop()
+ record.status=previous;record.provenance.pop();doc.generated_at=generated
+ doc.extensions['org.semanticvideo.reviews'].pop();$('undo').disabled=!changes.length
+ current=record;$('search').value='';draw()
+}
 $('save').onclick=()=>{
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}))
  a.download='reviewed.semantic.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-draw()
+openDocument(JSON.parse($('data').textContent))
 </script></html>
