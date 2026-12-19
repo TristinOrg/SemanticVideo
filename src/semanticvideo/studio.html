@@ -25,6 +25,14 @@ video{width:100%;aspect-ratio:16/8;background:black}#list{max-height:510px;overf
 #rail .active{background:var(--mint);z-index:1}footer{justify-content:space-between}pre{white-space:pre-wrap;word-break:break-word;color:#b8c9d8;max-height:250px;overflow:auto}
 details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{background:var(--mint);color:#142522;font-weight:600}#review{margin-top:20px}
 @media(max-width:780px){.grid{grid-template-columns:1fr}header{gap:8px}header small{display:none}main{margin:20px auto}}
+dialog{width:min(690px,92vw);max-height:88vh;color:inherit;background:#101820;padding:24px;border:1px solid #394652;border-radius:14px}
+dialog::backdrop{background:#000b}#fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px;margin:18px 0}
+#fields label{display:block;padding:0;border:none;background:none;color:var(--soft);font-size:14px;text-transform:capitalize}
+#fields label:first-child{grid-column:1/-1}
+textarea{display:block;width:100%;border:1px solid #394652;border-radius:6px;background:#16242c;color:#fff;resize:vertical;padding:9px;font:15px/1.4 system-ui;margin-top:4px}
+#apply,#edit{color:var(--mint)}#notice{display:block;color:#ffd790;margin-top:12px}
+button:disabled{opacity:.55;cursor:default}button[data-state="rejected"]{opacity:.6}
+#quote{max-height:240px;overflow:auto}
 </style>
 <header><b><i>▶</i> SemanticVideo <i>Studio</i></b><small style="margin-right:auto">LOCAL REVIEW</small>
 <label>Open JSON<input id="manifest" type="file" accept=".json"></label><label>Open video<input id="file" type="file" accept="video/*"></label><button id="save">Save reviewed JSON</button></header>
@@ -34,7 +42,15 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{backgroun
 <video controls hidden></video>
 <div id="stage"><small id="stamp"></small><div id="quote"></div><small>Open the source video to preview this interval.</small></div>
 <div id="rail"></div><footer><time>00:00</time><i id="position"></i><time id="end"></time></footer>
-<section id="review"><button id="approve">Approve</button><button id="reject">Reject</button><button id="undo" disabled>Undo</button><output id="status"></output></section>
+<section id="review"><button id="approve">Approve</button><button id="reject">Reject</button><button id="edit">Edit fields</button><output id="status"></output></section>
+<section><button id="undo" disabled>Undo review</button><output id="notice"></output></section>
+<details><summary>Review history</summary><pre id="history"></pre></details>
+<dialog id="editor" aria-labelledby="editTitle">
+<form id="correction"><h2 id="editTitle">Correct observation</h2>
+<small>One label per line. Save the reviewed JSON to keep your changes.</small>
+<div id="fields"></div>
+<footer><button type="button" id="cancel">Cancel</button><button id="apply">Apply correction</button></footer></form>
+</dialog>
 <details><summary>Inspect source and provenance</summary><pre id="details"></pre></details>
 </article><aside>
 <input type="search" placeholder="Search descriptions, speech, places…" aria-label="Search observations" id="search">
@@ -57,11 +73,13 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--soft)}#save{backgroun
 const $=id=>document.getElementById(id)
 const sec=t=>t.value/t.rate,clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+(n%60).toFixed(2).padStart(5,'0')
 const video=document.querySelector('video')
-let doc,duration,items,current,src,changes=[]
+let doc,duration,items,current,src,changes=[],stale=new Set()
 function openDocument(next){
  if(!next.document_id||!next.media?.uri||!(sec(next.media.duration)>0))throw Error("Expected a SemanticVideo manifest")
  for(const field of ['annotations','moments','summaries','segments','artifacts','analysis_runs','capabilities'])next[field]??=[]
  next.extensions??={}
+ const log=next.extensions[auditKey]
+ if(log&&(!Array.isArray(log)||log.some(row=>!row||typeof row!=='object')))throw Error('Invalid review history')
  const sorted=[...next.annotations,...next.moments,...next.summaries].sort((a,b)=>sec(a.time_range.start)-sec(b.time_range.start))
  if(sorted.some(x=>!x.id||!Number.isFinite(sec(x.time_range.start))||!(sec(x.time_range.duration)>0)))throw Error("Invalid observation range")
  if(src){URL.revokeObjectURL(src);src=null;video.removeAttribute('src');video.load();video.hidden=true;$('stage').style.display=''}
@@ -71,8 +89,7 @@ $('title').textContent=doc.media.uri.split(/[\\/]/).pop()
 const count=(n,word)=>n+' '+word+(n===1?'':'s')
 $('stats').textContent=[count(doc.segments.length,'segment'),count(doc.moments.length,'moment'),count(doc.artifacts.length,'artifact')].join('  /  ')
 $('runs').textContent=JSON.stringify([doc.capabilities,doc.analysis_runs],null,2)
-$('end').textContent=clock(duration);$('kind').value='';showPlans()
-draw()
+$('end').textContent=clock(duration);$('kind').value='';refreshReview()
 }
 $('manifest').onchange=async e=>{
  const f=e.target.files[0];if(!f)return
@@ -90,6 +107,7 @@ function caption(r){
 }
 function select(r){
  current=r
+ $('edit').hidden=!['scene','speech'].includes(r.kind)
  const t=sec(r.time_range.start),d=sec(r.time_range.duration)
  $('stamp').textContent=(r.kind||r.level||'moment').toUpperCase()+'   /   '+clock(t)
  $('quote').textContent=caption(r)
@@ -102,33 +120,47 @@ function select(r){
  if(src)video.currentTime=evidence?.rate?sec(evidence):t
  for(const b of document.querySelectorAll('[data-id]'))b.classList.toggle('active',b.dataset.id===r.id)
 }
+function norm(value){return String(value??'').normalize('NFKC').toLowerCase().trim()}
 function matches(r,q,kind){
- const v=r.value||r
- const type=r.kind||r.level||'moment'
- if(kind==='highlight'?!r.id.startsWith('highlight.'):kind&&type!==kind)return false
- const span=r.time_range, start=sec(span.start), end=start+sec(span.duration)
- const words=q.replace(/视频里|什么时候|几秒|有没有|出现|哪里|在哪|请找出|[？?]|\b(when|show|me|find|the|where|is|does|appear)\b/gi,' ').trim()
- const attributes={主体:'subjects',物体:'objects',动作:'actions',文字:'visible_text',场景:'environment',运镜:'camera_movement',景别:'shot_type',subject:'subjects',object:'objects',action:'actions',ocr:'visible_text'}
- return words.split(/\s+/).every(word=>{
-  const match=word.match(/^([^:：]+)[:：](.+)$/)
-  if(!match)return JSON.stringify(v).toLowerCase().includes(word)
-  const [,key,val]=match
-  if(key==='after')return end>Number(val)
-  if(key==='before')return start<Number(val)
-  if(key==='kind')return type===val
+ if(stale.has(r.id))return false
+ const v=r.value||r,type=r.kind||r.level||'moment'
+ const isKind=s=>s==='highlight'?r.id.startsWith('highlight.'):s===type
+ if(kind&&!isKind(kind))return false
+ if(!q)return true
+ const span=r.time_range,start=sec(span.start),end=start+sec(span.duration)
+ const attributes={主体:'subjects',物体:'objects',动作:'actions',文字:'visible_text',场景:'environment',运镜:'camera_movement',景别:'shot_type',地点:'location_hint',角色:'editorial_role',语音:'text',视频:'video',类型:'kind',状态:'status',标签:'tag',subject:'subjects',object:'objects',action:'actions',ocr:'visible_text',speech:'text'}
+ return (q.match(/[^\s:]+:"[^"]*"|\S+/g)||[]).every(word=>{
+  const match=word.match(/^([^:]+):(.+)$/)
+  if(!match){
+   const term=word.replace(/视频里|什么时候|几秒|有没有|出现|哪里|在哪|请找出|\?|\b(when|show|me|find|the|where|is|does|appear|what|in|video|are|there)\b/gi,'')
+   return !term||norm(JSON.stringify([v,r.tags])).includes(term)
+  }
+  const [,key,raw]=match,val=raw.replace(/^"|"$/g,'')
   const field=Object.hasOwn(attributes,key)?attributes[key]:key
-  return Object.hasOwn(v,field)&&JSON.stringify(v[field]).toLowerCase().includes(val)
+  if(field==='after')return end>Number(val)
+  if(field==='before')return start<Number(val)
+  if(field==='kind')return isKind(val)
+  if(field==='video')return norm($('title').textContent).includes(val)
+  if(field==='status')return r.status===val
+  if(field==='tag')return (r.tags||[]).some(t=>norm(t).includes(val))
+  const data=field==='subjects'&&type==='subject'?r.value.label:field==='summary'?v.summary||v.description||r.text:Object.hasOwn(v,field)?v[field]:null
+  return data!=null&&[data].flat().some(t=>norm(t).includes(val))
  })
 }
 function showPlans(){
  const box=$('plans');box.replaceChildren()
+ const byId=new Map(doc.annotations.map(a=>[a.id,a]))
+ const segments=new Map(doc.segments.map(s=>[s.id,s]))
  for(const plan of doc.edit_plans||[]){
   const label=document.createElement('h2');label.textContent=plan.name;box.append(label)
   for(const [i,clip] of plan.clips.entries()){
-   const seg=doc.segments.find(s=>s.id===clip.source_segment_id)
-   const scene=items.find(r=>r.kind==='scene'&&seg?.annotation_ids?.includes(r.id))
+   const seg=segments.get(clip.source_segment_id)
+   const scene=seg?.annotation_ids?.map(id=>byId.get(id)).find(r=>r?.kind==='scene')
    const button=document.createElement('button')
    button.textContent=(i+1)+' · '+clock(sec(clip.source_range.start))+' · '+(scene?caption(scene):clip.id)
+   if(seg?.annotation_ids?.some(id=>byId.get(id)?.status==='rejected'&&['scene','editorial'].includes(byId.get(id)?.kind))){
+    button.disabled=true;button.textContent+=' · Rejected — regenerate plan'
+   }
    button.onclick=()=>{if(scene)select(scene);if(src)video.currentTime=sec(clip.source_range.start)}
    box.append(button)
   }
@@ -136,14 +168,14 @@ function showPlans(){
 }
 $('kind').onchange=draw
 function draw(){
- const q=$('search').value.toLowerCase().trim()
+ const q=norm($('search').value)
  const rows=items.filter(r=>matches(r,q,$('kind').value))
  $('list').replaceChildren();$('rail').replaceChildren()
  $('total').textContent=rows.length+' of '+items.length
  for(const r of rows){
   const start=sec(r.time_range.start),span=sec(r.time_range.duration)
   const button=document.createElement('button')
-  button.dataset.id=r.id
+  button.dataset.state=r.status||'';button.dataset.id=r.id
   button.onclick=()=>select(r)
   const bar=button.cloneNode()
   bar.onclick=button.onclick;bar.title=caption(r);bar.style.left=start/duration*100+'%';bar.style.width=span/duration*100+'%'
@@ -164,25 +196,93 @@ $('file').onchange=e=>{
  video.onloadedmetadata=()=>{if(current)select(current)}
 }
 $('search').oninput=draw
-for(const [id,status] of [['approve','human_reviewed'],['reject','rejected']]){
- $(id).onclick=()=>{
-  if(!current?.status)return
-  changes.push([current,current.status,doc.generated_at])
-  current.provenance??=[]
-  $('undo').disabled=false
-  const now=new Date().toISOString()
-  const history=doc.extensions['org.semanticvideo.reviews']??=[]
-  history.push({id:current.id,time:now,previous:current.status,decision:status,note:'Studio'})
-  doc.generated_at=now;current.status=status
-  current.provenance.push({source:'manual',generated_at:now});select(current)
- }
+const auditKey='org.semanticvideo.reviews'
+const listFields=['environment','subjects','actions','objects','visible_text']
+const sceneFields=['summary',...listFields,'location_hint','shot_type','camera_movement','editorial_role']
+function activeReviews(){
+ const log=doc.extensions[auditKey]||[], undone=new Set(log.map(r=>r.undo))
+ return log.map((item,index)=>({item,index})).filter(({item,index})=>!('undo' in item)&&!undone.has(index))
 }
+function refreshReview(){
+ const active=activeReviews()
+ $('undo').disabled=!active.length
+ const dirty=new Set(active.filter(({item})=>item.before).map(({item})=>item.id))
+ const starts=new Set()
+ for(const r of doc.annotations){
+  if(r.status==='rejected')dirty.add(r.id)
+  if(r.kind==='scene'&&dirty.has(r.id))starts.add(sec(r.time_range.start))
+ }
+ stale=new Set()
+ for(const r of items){
+  if((r.annotation_ids||[]).some(id=>dirty.has(id)))stale.add(r.id)
+  if(r.id.startsWith('mention.')&&r.status==='machine_generated'&&starts.has(sec(r.time_range.start)))stale.add(r.id)
+  if(r.level){
+   const a=sec(r.time_range.start),b=a+sec(r.time_range.duration)
+   for(const time of starts)if(time>=a&&time<b){stale.add(r.id);break}
+  }
+ }
+ $('notice').textContent=stale.size?stale.size+' derived entries hidden after review. Rebuild indexes and plans from the saved JSON.':''
+ $('history').textContent=JSON.stringify(doc.extensions[auditKey]||[],null,2)
+ showPlans()
+ draw()
+}
+function decide(status,value){
+ if(!current?.status)return
+ const now=new Date().toISOString(), history=doc.extensions[auditKey]??=[]
+ const row={id:current.id,time:now,previous:current.status,decision:status,note:'Studio'}
+ if(value){row.before=current.value;row.after=value;current.value=value}
+ history.push(row);changes.push(now)
+ doc.generated_at=now;current.status=status
+ current.provenance??=[];current.provenance.push({source:'manual',generated_at:now})
+ refreshReview()
+}
+$('approve').onclick=()=>decide('human_reviewed')
+$('reject').onclick=()=>decide('rejected')
 $('undo').onclick=()=>{
- if(!changes.length)return
- const [record,previous,generated]=changes.pop()
- record.status=previous;record.provenance.pop();doc.generated_at=generated
- doc.extensions['org.semanticvideo.reviews'].pop();$('undo').disabled=!changes.length
- current=record;$('kind').value='';$('search').value='';draw()
+ const last=activeReviews().at(-1)
+ if(!last)return
+ const {item,index}=last
+ const r=doc.annotations.find(a=>a.id===item.id)
+ const compact=x=>JSON.stringify(Object.entries(x||{}).filter(([k,v])=>v!=null&&(!Array.isArray(v)||v.length)).sort())
+ if(!r||r.status!==item.decision||r.provenance?.at(-1)?.source!=='manual'||(item.before&&compact(r.value)!==compact(item.after))){
+  $('warning').textContent='Cannot undo because this annotation has changed.';return
+ }
+ if(item.before)r.value=item.before
+ r.status=item.previous;r.provenance.pop()
+ doc.generated_at=new Date().toISOString()
+ doc.extensions[auditKey].push({id:r.id,time:doc.generated_at,undo:index})
+ changes.push(doc.generated_at);current=r;$('kind').value='';$('search').value='';refreshReview()
+}
+$('edit').onclick=()=>{
+ const form=$('fields')
+ form.replaceChildren()
+ for(const key of current.kind==='speech'?['text']:sceneFields){
+  const label=document.createElement('label'), input=document.createElement('textarea')
+  input.name=key;input.rows=key==='summary'||key==='text'?3:2
+  const v=current.value[key]??(key==='summary'?current.value.description:'')
+  input.value=Array.isArray(v)?v.join('\n'):v||''
+  input.required=key==='summary'||key==='text'
+  input.oninput=()=>input.setCustomValidity('')
+  label.textContent=key.replaceAll('_',' ');label.append(input);form.append(label)
+ }
+ $('editor').showModal()
+}
+$('cancel').onclick=()=>$('editor').close()
+$('correction').onsubmit=e=>{
+ e.preventDefault()
+ const value={...current.value}
+ for(const el of $('fields').querySelectorAll('textarea')){
+  const key=el.name, text=el.value.trim()
+  if(el.required&&!text){el.setCustomValidity('Enter the corrected text.');el.reportValidity();return}
+  if(listFields.includes(key))value[key]=[...new Set(text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))]
+  else if(text)value[key]=text
+  else delete value[key]
+ }
+ if(current.kind==='speech'&&value.text!==current.value.text)value.words=[]
+ if(current.kind==='scene')delete value.description
+ $('editor').close()
+ $('search').value='';$('kind').value=''
+ decide('human_reviewed',value)
 }
 $('save').onclick=()=>{
  const a=document.createElement('a')
