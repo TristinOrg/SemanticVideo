@@ -137,3 +137,22 @@ def test_timed_ocr() -> None:
     )
     assert merged.moments[-1].visible_text == ("EXIT",)
     assert merged.capabilities[-1].status == "partial"
+
+
+def test_association() -> None:
+    from fractions import Fraction
+
+    from semanticvideo.analysis.tracking import Detection, associate
+    from semanticvideo.schema import SpatialRegion
+
+    region = SpatialRegion(x=0.1, y=0.2, width=0.2, height=0.2)
+    obj = Detection("car", 0.8, region, (1.0,))
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    out = associate(
+        doc,
+        [(Fraction(1), [obj, obj]), (Fraction(2), [obj]), (Fraction(8), [obj])],
+        "test",
+        2.0,
+    )
+    assert len(out.entities) == len(doc.entities) + 3
+    assert len(out.annotations) == len(doc.annotations) + 4

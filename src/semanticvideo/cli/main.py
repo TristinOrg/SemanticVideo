@@ -406,6 +406,15 @@ def build_parser() -> argparse.ArgumentParser:
         "undo-review", help="Undo the latest annotation review."
     )
     undo_parser.add_argument("manifest", type=Path)
+    detector = commands.add_parser(
+        "detect", help="Track anonymous VOC objects locally."
+    )
+    detector.add_argument("manifest", type=Path)
+    detector.add_argument("--config", type=Path, required=True)
+    detector.add_argument("--weights", type=Path, required=True)
+    detector.add_argument("--rate", type=_positive_float, default=2.0)
+    detector.add_argument("--threshold", type=_unit_float, default=0.5)
+    detector.add_argument("-o", "--output", type=Path, required=True)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -739,6 +748,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             from semanticvideo.lifecycle import undo
 
             _write_document_atomic(undo(_read_document(args.manifest)), args.manifest)
+            return 0
+        if args.command == "detect":
+            from semanticvideo.analysis.tracking import track_video
+
+            if args.output.exists():
+                raise ValueError("choose a new output")
+            _write_document_atomic(
+                track_video(
+                    _read_document(args.manifest),
+                    args.config,
+                    args.weights,
+                    args.rate,
+                    args.threshold,
+                ),
+                args.output,
+            )
             return 0
         if args.command == "library":
             from semanticvideo.library import Library
