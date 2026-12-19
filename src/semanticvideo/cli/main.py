@@ -327,8 +327,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     render_parser.add_argument(
         "--encoder",
-        choices=["libx264", "h264_nvenc", "h264_qsv", "h264_amf"],
-        default="libx264",
+        choices=[
+            "auto",
+            "libx264",
+            "libopenh264",
+            "h264_nvenc",
+            "h264_qsv",
+            "h264_amf",
+        ],
+        default="auto",
     )
     render_parser.add_argument("--proxy", action="store_true")
     render_parser.add_argument("--overwrite", action="store_true")
