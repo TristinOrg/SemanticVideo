@@ -203,3 +203,14 @@ def test_detect_pulse() -> None:
         tempo([0.0] * 800)
     with pytest.raises(ValueError):
         tempo([1.0])
+
+
+def test_automatic_story() -> None:
+    from semanticvideo.editing.story import plan_story
+
+    first = _document()
+    other = first.model_copy(update={"document_id": "other"})
+    result = plan_story([first, other], [])
+    assert result.beats[0].role == "opening"
+    assert result.beats[-1].role == "closing"
+    assert result.beats[0].document_id != result.beats[1].document_id

@@ -11,6 +11,7 @@ from semanticvideo.schema._base import SemanticModel
 
 class Beat(SemanticModel):
     query: str
+    role: str = "detail"
     document_id: str
     clip: EditClip
 
@@ -22,7 +23,8 @@ class StoryPlan(SemanticModel):
 def plan_story(
     documents: list[SemanticVideoDocument], queries: list[str], seconds: float = 5
 ) -> StoryPlan:
-    if not queries or len({d.document_id for d in documents}) != len(documents):
+    automatic = not queries
+    if len({d.document_id for d in documents}) != len(documents):
         raise ValueError("provide beats and unique documents")
     candidates = []
     for doc in documents:
@@ -44,19 +46,46 @@ def plan_story(
                 and r.time_range.end_fraction > span.start_fraction
             ]
             candidates.append((doc.document_id, clip, evidence))
+    if automatic:
+        queries = ["*"] * min(5, len(candidates))
+        if not queries:
+            raise ValueError("no usable shots")
     beats: list[Beat] = []
+    seen: set[str] = set()
+    previous: set[str] = set()
     for query in queries:
         scored = []
-        for index, (_, _, matches) in enumerate(candidates):
+        role = (
+            "opening"
+            if not beats
+            else "closing"
+            if len(beats) == len(queries) - 1
+            else "detail"
+        )
+        for index, (asset, candidate, matches) in enumerate(candidates):
             hits = search(matches, query, limit=1)
             if hits or query == "*":
-                scored.append((hits[0].score if hits else 0, -index))
+                score = hits[0].score if hits else 0.0
+                if automatic:
+                    tags = {t for row in matches for t in row.terms}
+                    role_words = {
+                        "opening": {"wide", "establishing", "intro"},
+                        "closing": {"sunset", "outro", "closing"},
+                        "detail": {"action", "detail", "close"},
+                    }[role]
+                    score += 2 * bool(role_words & tags) + (asset not in seen)
+                    score += len(tags & previous) / max(1, len(tags | previous))
+                    score += 0.25 / (index + 1)
+                scored.append((score, -index))
         if not scored:
             raise ValueError(f"no unused shot for {query}")
-        key, clip, _ = candidates.pop(-max(scored)[1])
+        key, clip, evidence_rows = candidates.pop(-max(scored)[1])
+        seen.add(key)
+        previous = {t for row in evidence_rows for t in row.terms}
         beats.append(
             Beat(
                 query=query,
+                role=role,
                 document_id=key,
                 clip=clip.model_copy(
                     update={"order": len(beats), "id": f"story.{len(beats)}"}

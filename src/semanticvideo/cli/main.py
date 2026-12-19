@@ -378,7 +378,12 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_parser.add_argument("manifest", type=Path, nargs="+")
     story = commands.add_parser("story", help="Match ordered beats across manifests.")
     story.add_argument("manifest", type=Path, nargs="+")
-    story.add_argument("--beat", action="append", required=True)
+    story.add_argument(
+        "--beat",
+        action="append",
+        default=[],
+        help="Ordered cue. Omit to assemble an automatic highlight sequence.",
+    )
     story.add_argument("--seconds", type=_positive_float, default=5)
     story.add_argument("--render", type=Path)
     exchange = commands.add_parser("timeline", help="Exchange a cuts-only timeline.")
