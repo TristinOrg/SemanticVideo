@@ -266,7 +266,9 @@ def scenes(doc, cards, config, started):
     now = datetime.now(UTC)
     name = config["provider"]
     origin = Provenance(
-        source=ProvenanceSource.REMOTE_MODEL,
+        source=ProvenanceSource.LOCAL_MODEL
+        if name == "bundled"
+        else ProvenanceSource.REMOTE_MODEL,
         generated_at=now,
         generator=GeneratorInfo(
             name=name, version="1", provider=name, model=config["model"]

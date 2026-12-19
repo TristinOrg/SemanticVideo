@@ -83,7 +83,18 @@ def analyze(source, folder, config=None):
     from vision import describe, endpoint, scenes
 
     started = datetime.now(UTC)
-    external = config and config["provider"] != "offline"
+    bundled = config and config["provider"] == "bundled"
+    external = config and config["provider"] not in ("offline", "bundled")
+    captions = bundled or external
+    if bundled:
+        from caption import MODEL, bind_lifetime, caption
+
+        bind_lifetime()
+        config = {
+            "provider": "bundled",
+            "model": MODEL,
+            "limit": min(12, max(1, config["limit"])),
+        }
     if external:
         endpoint(config)
     # Restrict the bundled decoder to local video containers, including nested IO.
@@ -98,7 +109,7 @@ def analyze(source, folder, config=None):
     folder.mkdir(parents=True, exist_ok=True)
     assets = Path(__file__).parent
     weights = assets / "detector.caffemodel"
-    if not external:
+    if not captions:
         net = cv.dnn.readNetFromCaffe(
             np.frombuffer((assets / "deploy.prototxt").read_bytes(), np.uint8),
             np.frombuffer(weights.read_bytes(), np.uint8),
@@ -113,7 +124,7 @@ def analyze(source, folder, config=None):
             raise ValueError("invalid video")
         # Keep every observation. Limit the size of the thumbnail gallery.
         step = max(1, round(fps))
-        if external:
+        if captions:
             step = max(round(fps * 5), math.ceil(total / config["limit"]), 1)
         stride = max(1, int(total / step / 120))
         # Track the last sampled frame separately from the last decoded frame.
@@ -122,7 +133,7 @@ def analyze(source, folder, config=None):
         while video.grab():
             index = frames
             frames += 1
-            if external and len(cards) >= config["limit"]:
+            if captions and len(cards) >= config["limit"]:
                 continue
             if index % step:
                 continue
@@ -135,11 +146,11 @@ def analyze(source, folder, config=None):
                 seconds = max(index / fps, last + step / fps)
             last = seconds
             sampled_index = index
-            hits = [] if external else infer_frame(cv, net, image, 0.5)
+            hits = [] if captions else infer_frame(cv, net, image, 0.5)
             labels = sorted({item.label for item in hits})
             fresh = any(name not in counts for name in labels)
             counts.update(labels)
-            if external or fresh or (len(samples) % stride == 0 and len(cards) < 160):
+            if captions or fresh or (len(samples) % stride == 0 and len(cards) < 160):
                 name = f"{index}.jpg"
                 preview(cv, image, hits, folder / name)
                 cards.append(
@@ -149,7 +160,15 @@ def analyze(source, folder, config=None):
                         labels=" · ".join(LABELS[x] for x in labels),
                     )
                 )
-                if external:
+                if bundled:
+                    send(
+                        progress=min(98, int(frames * 100 / total))
+                        if total > 0
+                        else -1,
+                        frames=len(samples),
+                    )
+                    cards[-1]["labels"] = caption(cv, image, folder)
+                elif external:
                     cards[-1]["labels"] = describe(config, (folder / name).read_bytes())
             samples.append((Fraction(seconds).limit_denominator(1000000), hits))
             send(
@@ -184,7 +203,7 @@ def analyze(source, folder, config=None):
     )
     result = (
         scenes(doc, cards, config, started)
-        if external
+        if captions
         else associate(doc, samples, fingerprint(weights), fps / step)
     )
     (folder / "video.semantic.json").write_text(
@@ -198,7 +217,7 @@ def analyze(source, folder, config=None):
         size=f"{w} x {h}",
         cards=cards,
         summary=f"{config['model']} · {len(cards)} 条画面描述"
-        if external
+        if captions
         else "    ".join(f"{LABELS[x]} x {n}" for x, n in counts.most_common()),
     )
 
