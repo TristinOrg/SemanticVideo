@@ -88,3 +88,10 @@ def test_library(tmp_path: Path) -> None:
     catalog = Library(db)
     assert catalog.ingest(manifest) == 1
     assert len(list(catalog.records())) == 1
+
+    copy = tmp_path / "copy"
+    copy.write_bytes(manifest.read_bytes())
+    assert main(["duplicates", str(copy), str(manifest)]) == 0
+    from semanticvideo.library import duplicates
+
+    assert len(duplicates([copy, manifest])) == 1

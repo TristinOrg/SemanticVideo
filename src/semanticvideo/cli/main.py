@@ -305,6 +305,10 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("index", type=Path)
     search_parser.add_argument("query")
     search_parser.add_argument("--limit", type=_positive_int, default=20)
+    duplicates_parser = commands.add_parser(
+        "duplicates", help="Find identical files by content."
+    )
+    duplicates_parser.add_argument("paths", type=Path, nargs="+")
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -452,6 +456,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             output = args.output or args.manifest
             _write_document_atomic(updated, output)
             sys.stdout.write(f"Enriched {output}\n")
+            return 0
+        if args.command == "duplicates":
+            from semanticvideo.library import duplicates
+
+            print(json.dumps(duplicates(args.paths)))
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

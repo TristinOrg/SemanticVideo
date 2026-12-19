@@ -52,3 +52,13 @@ class Library:
         with closing(sqlite3.connect(self.path)) as db:
             for row in db.execute("SELECT payload FROM records ORDER BY asset"):
                 yield SearchRecord.model_validate_json(row[0])
+
+
+def duplicates(paths: list[Path]) -> list[list[str]]:
+    """Group exact copies even when their asset IDs coincide."""
+    from semanticvideo.storage import fingerprint
+
+    groups: dict[str, list[str]] = {}
+    for path in sorted({p.resolve() for p in paths}):
+        groups.setdefault(fingerprint(path), []).append(str(path))
+    return [group for group in groups.values() if len(group) > 1]
