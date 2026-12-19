@@ -197,7 +197,15 @@ def assemble(cache, folder):
         notices.append(f"{name}  {sha}  {url}")
         if name.endswith((".zip", ".whl")):
             with zipfile.ZipFile(path) as archive:
-                archive.extractall(runtime)
+                # OpenCV also ships unused Haar cascade detector weights.
+                archive.extractall(
+                    runtime,
+                    members=[
+                        n
+                        for n in archive.namelist()
+                        if not n.startswith("cv2/data/haarcascade")
+                    ],
+                )
         else:
             shutil.copyfile(path, runtime / name)
     bundle_captions(cache, runtime, notices)
@@ -224,6 +232,13 @@ def verify(archive, video, base):
     folder = base / "离线 测试"
     with zipfile.ZipFile(archive) as package:
         package.extractall(folder)
+    weights = {
+        p.name
+        for p in folder.rglob("*")
+        if p.suffix in {".gguf", ".caffemodel", ".onnx", ".xml", ".prototxt"}
+    }
+    if weights != {"Qwen3.5-0.8B-Q4_K_M.gguf", "mmproj-F16.gguf"}:
+        raise ValueError(f"unexpected desktop model assets: {weights}")
     compile_app(folder, True)
     env = dict(os.environ, PATH=str(Path(os.environ["SYSTEMROOT"]) / "System32"))
     clip = base / "测试 视频.mp4"
