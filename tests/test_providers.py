@@ -120,3 +120,16 @@ def test_local_vision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "urllib.request.urlopen", lambda *a, **kw: io.BytesIO(payload.encode())
     )
     assert Ollama("test").describe("s", (path,), language="en").summary == "train"
+
+
+def test_local_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    from semanticvideo.providers.local import route_local
+
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *a, **kw: io.BytesIO(b'{"models":[{"name":"vision:latest"}]}'),
+    )
+    assert route_local("vision").provider == "ollama"
+    assert route_local("absent").provider == "local"

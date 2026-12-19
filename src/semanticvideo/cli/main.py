@@ -107,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     analyze_parser.add_argument(
         "--provider",
-        choices=("auto", "ollama", "offline", "openai", "json", "agent"),
+        choices=("auto", "local-auto", "ollama", "offline", "openai", "json", "agent"),
         default="auto",
         help="Description provider (default: auto).",
     )
@@ -670,6 +670,10 @@ def _description_provider(
         raise SemanticVideoError(
             "--descriptions cannot be combined with --provider openai"
         )
+    if provider == "local-auto":
+        from semanticvideo.providers.local import route_local
+
+        return route_local(args.model if args.model != "gpt-5.6" else "gemma3")
     if provider == "ollama":
         return Ollama(args.model if args.model != "gpt-5.6" else "gemma3")
     if provider == "offline":

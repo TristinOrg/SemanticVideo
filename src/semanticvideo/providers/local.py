@@ -66,3 +66,16 @@ class Ollama(Offline):
         if not isinstance(data, dict) or not isinstance(data.get("message"), dict):
             raise ValueError("invalid Ollama response")
         return ShotDescription.model_validate_json(data["message"].get("content") or "")
+
+
+def route_local(model: str) -> Offline:
+    """Select a loaded local installation or offline measurements, never remote."""
+    import json
+    from urllib.request import urlopen
+
+    try:
+        with urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as response:
+            names = {m["name"] for m in json.load(response)["models"]}
+    except (ValueError, OSError, KeyError, TypeError):
+        return Offline()
+    return Ollama(model) if model in names or model + ":latest" in names else Offline()

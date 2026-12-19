@@ -12,7 +12,8 @@ def ask(
     doc: SemanticVideoDocument, question: str, limit: int = 5
 ) -> dict[str, JsonValue]:
     terms = re.sub(
-        r"\b(?:when|where|what|show|me|is|the|in|video|does|appear|find|are|there)\b|视频里|什么时候|有没有|出现|哪里|在哪|请找出|[？?]",
+        r"\b(?:when|where|what|show|me|is|the|in|video|does|appear|find|are|there)\b"
+        r"|视频里|什么时候|有没有|出现|哪里|在哪|请找出|[\uff1f?]",
         " ",
         question,
         flags=re.I,
