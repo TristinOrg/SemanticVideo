@@ -10,6 +10,7 @@ from pydantic import Field
 
 from semanticvideo.schema import SemanticVideoDocument, TimeRange
 from semanticvideo.schema._base import SemanticModel
+from semanticvideo.storage import atomic_text
 
 _TERMS = re.compile(r"[\w\u3400-\u9fff]+", re.UNICODE)
 
@@ -84,9 +85,9 @@ def write_index(documents: Iterable[SemanticVideoDocument], output: Path) -> int
         key=lambda item: (item.document_id, item.source_id),
     )
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
+    atomic_text(
+        output,
         "".join(f"{record.model_dump_json(exclude_none=True)}\n" for record in records),
-        encoding="utf-8",
     )
     return len(records)
 

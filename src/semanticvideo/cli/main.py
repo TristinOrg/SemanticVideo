@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -34,6 +33,7 @@ from semanticvideo.providers import (
     OpenAITranscriber,
 )
 from semanticvideo.retrieval import load_index, read_documents, search, write_index
+from semanticvideo.storage import atomic_text
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -309,7 +309,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.output is None:
                 sys.stdout.write(f"{rendered}\n")
             else:
-                args.output.write_text(f"{rendered}\n", encoding="utf-8")
+                atomic_text(args.output, f"{rendered}\n")
             return 0
         if args.command == "analyze":
             output = args.output or args.input.with_suffix(".semantic.json")
@@ -345,7 +345,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 indent=None if args.compact else 2,
                 exclude_none=True,
             )
-            output.write_text(f"{rendered}\n", encoding="utf-8")
+            atomic_text(output, f"{rendered}\n")
             sys.stdout.write(f"Wrote {output}\n")
             return 0
         if args.command == "prepare-agent":
@@ -443,21 +443,7 @@ def _read_document(path: Path) -> SemanticVideoDocument:
 def _write_document_atomic(document: SemanticVideoDocument, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     rendered = document.model_dump_json(indent=2, exclude_none=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        prefix=f".{output.name}.",
-        suffix=".tmp",
-        dir=output.parent,
-        delete=False,
-    ) as handle:
-        temporary = Path(handle.name)
-        handle.write(f"{rendered}\n")
-    try:
-        temporary.replace(output)
-    except OSError:
-        temporary.unlink(missing_ok=True)
-        raise
+    atomic_text(output, f"{rendered}\n")
 
 
 def _positive_float(value: str) -> float:
