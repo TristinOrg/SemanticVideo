@@ -8,6 +8,24 @@ SemanticVideo stores timed descriptions, speech, quality signals and evidence in
 a portable JSON file next to each video. Reuse the same observations from Python,
 a terminal, an MCP client or an offline browser.
 
+## Windows Desktop preview
+
+[Windows builds](https://github.com/TristinOrg/SemanticVideo/actions/workflows/desktop.yml) · [Desktop guide in Chinese](desktop/README.md)
+
+From a successful run, download the desktop artifact while signed in to GitHub.
+Extract both ZIP layers. Keep `runtime` beside **SemanticVideo.exe**. Double-click
+the EXE and drop one or more local videos into the window. The Chinese-language
+desktop app includes Python, OpenCV's FFmpeg backend and MobileNet-SSD weights.
+It runs offline on a Windows x64 CPU and saves previews, JSON and Studio reports
+under `%LOCALAPPDATA%\SemanticVideo\Results`. Detection covers 20 VOC classes at
+roughly one frame per second. Small or brief subjects can be missed.
+
+To build on Windows with Python 3.12 and .NET Framework 4.8, run
+`python tools/desktop.py`. The first build downloads verified assets to
+`build/desktop`. Subsequent builds can reuse that cache offline. Add
+`--video C:\clips\sample.mp4` to exercise the packaged UI with real footage.
+The build writes `dist/SemanticVideo-Desktop-windows-x64.zip` after testing.
+
 ## Download v0.4.0
 
 [Windows x64 portable ZIP](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-0.4.0-windows-x64.zip) · [Standalone Studio HTML](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-Studio.html) · [Python wheel and source](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) · [Real footage benchmarks](benchmarks/README.md)

@@ -2,7 +2,13 @@
 
 一段视频对应一个 `.semantic.json` 文件。里面包含带时间位置的观察、语音、画面质量和证据引用。你可以用同一份文件搜索素材、审阅结果和生成粗剪。
 
-## Windows 离线版
+## Windows 桌面预览版
+
+登录 GitHub，在 [Windows Desktop 构建页](https://github.com/TristinOrg/SemanticVideo/actions/workflows/desktop.yml) 打开成功的构建，下载 Artifacts 中的 SemanticVideo-Desktop-windows-x64。完整解压外层和内层 ZIP，保留 runtime 文件夹，双击 **SemanticVideo.exe**。
+
+拖入一段或多段本地视频即开始分析。程序自带解码器、Python 和模型，首次启动可断网。点击缩略图查看时间点与检测框，点击「所有结果」找回历史任务。支持的目标和限制见[桌面版说明](../desktop/README.md)。
+
+## v0.4.0 便携工具包
 
 从 [GitHub 正式版](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) 下载 Windows x64 ZIP，完整解压后打开 Studio.html。用 Open JSON 切换清单，用 Open video 选择原片。整个过程无需启动网站或登录。
 
