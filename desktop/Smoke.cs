@@ -1,0 +1,81 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+// Compile beside the extracted EXE in a temporary test directory.
+class Smoke {
+    static void Snapshot(Window w, string name) {
+        w.Measure(new Size(w.Width,w.Height));
+        w.Arrange(new Rect(0,0,w.Width,w.Height));
+        w.UpdateLayout();
+        var image = new RenderTargetBitmap((int)w.Width,(int)w.Height,96,96,PixelFormats.Pbgra32);
+        image.Render((Visual)w.Content);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using(var file = File.Create(name + ".png")) png.Save(file);
+    }
+
+    [STAThread]
+    public static int Main(string[] args) {
+        try { return Check(args); }
+        catch (Exception e) {
+            for (; e != null; e = e.InnerException)
+                Console.WriteLine(e.GetType().Name);
+            return 9;
+        }
+    }
+    static int Check(string[] args) {
+        var assembly = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SemanticVideo.exe"));
+        Type type = assembly.GetType("Desktop", true);
+        var app = new Application();
+        var ui = Activator.CreateInstance(type, true);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        type.GetField("root",flags).SetValue(ui, Path.GetFullPath("results"));
+        var w = (Window)type.GetField("window", flags).GetValue(ui);
+        var list = (ListBox)w.FindName("Jobs");
+        var frames = (ListBox)w.FindName("Frames");
+        var clock = Stopwatch.StartNew();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        var broken = Path.GetFullPath("invalid.mp4");
+        File.WriteAllText(broken,"invalid video");
+        var data = new DataObject(DataFormats.FileDrop,new [] {args[0],broken,args[0]});
+        var drop = (DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs),flags,null,
+            new object[] {data,DragDropKeyStates.None,DragDropEffects.Copy,w,new Point(100,100)},null);
+        drop.RoutedEvent = UIElement.PreviewDropEvent;
+        app.DispatcherUnhandledException += (s,e) => {Console.WriteLine(e.Exception.GetType().Name + e.Exception.Message); e.Handled = true; app.Shutdown(8); };
+        w.ShowInTaskbar = false;
+        w.ShowActivated = false;
+        w.Left = -5000;
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        w.Show();
+        Snapshot(w,"start");
+        w.Dispatcher.BeginInvoke(new Action(delegate {
+            w.RaiseEvent(drop);
+            if (list.Items.Count != 3) { app.Shutdown(2); return; }
+            ((Button)w.FindName("Action")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            list.SelectedIndex = 2;
+        }));
+        timer.Tick += delegate {
+            if (clock.Elapsed.TotalSeconds > 120) { app.Shutdown(3); return; }
+            if (frames.Items.Count == 0) return;
+            foreach (var item in list.Items) Console.WriteLine(Status(item));
+            Snapshot(w,"finish");
+            Console.WriteLine(((TextBlock)w.FindName("Summary")).Text);
+            Console.WriteLine(clock.Elapsed);
+            app.Shutdown(Status(list.Items[0]) == "已取消" && Status(list.Items[1]) == "分析失败"
+                && Status(list.Items[2]).StartsWith("已完成") && ((Image)w.FindName("Preview")).Source != null ? 0 : 4);
+        };
+        timer.Start();
+        return app.Run();
+    }
+
+    static string Status(object job) {
+        return (string)job.GetType().GetProperty("Status").GetValue(job,null);
+    }
+}
