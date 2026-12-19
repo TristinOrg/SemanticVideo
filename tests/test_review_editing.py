@@ -289,3 +289,78 @@ def test_replanning_skips_an_existing_nonsequential_id(
     first = create_edit_plan(doc).model_copy(update={"id": "edit.plan.0002"})
     updated = add_edit_plan(doc, first)
     assert create_edit_plan(updated).id == "edit.plan.0003"
+
+
+def test_auto_encoder_retries_only_missing_x264(
+    valid_document_data: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"input")
+    valid_document_data["media"]["uri"] = str(source)
+    doc = _fixture(valid_document_data, [0.8])
+    plan = create_edit_plan(doc)
+    out = tmp_path / "final.mp4"
+    attempted: list[str] = []
+
+    def capture(cmd: list[str], **kwargs: Any) -> SimpleNamespace:
+        assert cmd.index("-protocol_whitelist") < cmd.index("-i")
+        codec = cmd[cmd.index("-c:v") + 1]
+        attempted.append(codec)
+        if codec == "libx264":
+            return SimpleNamespace(returncode=1, stderr="Unknown encoder 'libx264'")
+        assert "-crf" not in cmd and "-preset" not in cmd
+        Path(cmd[-1]).write_bytes(b"output")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr("semanticvideo.editing.renderer.subprocess.run", capture)
+    render_edit_plan(doc, plan, out)
+    assert attempted == ["libx264", "libopenh264"]
+    assert out.read_bytes() == b"output"
+    with pytest.raises(RenderError, match="Unknown encoder"):
+        render_edit_plan(doc, plan, out, overwrite=True, encoder="libx264")
+    with pytest.raises(ValueError, match="unsupported"):
+        render_edit_plan(doc, plan, out, overwrite=True, encoder="other")
+    assert attempted == ["libx264", "libopenh264", "libx264"]
+    assert not list(tmp_path.glob(".final.*"))
+
+
+@pytest.mark.integration
+def test_local_render_uses_bounded_plan_on_an_actual_video(
+    valid_document_data: dict[str, Any], tmp_path: Path
+) -> None:
+    import shutil
+    import subprocess
+
+    from semanticvideo.media import inspect_media
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("requires FFmpeg and ffprobe")
+    source = tmp_path / "recording.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=192x108:rate=25",
+            "-t",
+            "5",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ],
+        check=True,
+    )
+    valid_document_data["media"]["uri"] = str(source)
+    doc = _fixture(valid_document_data, [0.9])
+    output = tmp_path / "reviewed.mp4"
+    plan = create_edit_plan(doc, target_duration_seconds=1)
+    render_edit_plan(doc, plan, output)
+    assert inspect_media(output).duration.seconds == pytest.approx(1, abs=0.04)
+    story_out = tmp_path / "story.mp4"
+    render_story(plan_story([doc], ["*"], 1), [doc], story_out)
+    assert inspect_media(story_out).duration.seconds == pytest.approx(1, abs=0.1)

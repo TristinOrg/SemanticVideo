@@ -110,6 +110,7 @@ def render_story(
     from tempfile import TemporaryDirectory
 
     from semanticvideo.analysis.shots import _run_ffmpeg
+    from semanticvideo.editing.renderer import _encode_h264
     from semanticvideo.schema import AudioStream
     from semanticvideo.storage import relink
 
@@ -132,6 +133,7 @@ def render_story(
     with TemporaryDirectory(dir=output.parent) as work:
         folder = Path(work)
         names = []
+        encoder = "auto"
         for i, beat in enumerate(plan.beats):
             doc = catalog[beat.document_id]
             path = Path(doc.media.uri)
@@ -141,6 +143,9 @@ def render_story(
             cmd = [
                 "ffmpeg",
                 "-nostdin",
+                "-y",
+                "-protocol_whitelist",
+                "file,pipe",
                 "-v",
                 "error",
                 "-ss",
@@ -156,10 +161,6 @@ def render_story(
                 "-vf",
                 "scale=1280:720:force_original_aspect_ratio=decrease,"
                 "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
-                "-c:v",
-                "libx264",
-                "-pix_fmt",
-                "yuv420p",
                 "-c:a",
                 "aac",
                 "-ar",
@@ -168,7 +169,7 @@ def render_story(
                 "2",
                 str(folder / name),
             ]
-            _run_ffmpeg(cmd, "story beat", 600)
+            encoder = _encode_h264(cmd, encoder, 600)
         listing = folder / "list.txt"
         listing.write_text("\n".join(names) + "\n", encoding="ascii")
         target = folder / "result.mp4"
@@ -179,6 +180,8 @@ def render_story(
                 "error",
                 "-f",
                 "concat",
+                "-protocol_whitelist",
+                "file,pipe",
                 "-i",
                 str(listing),
                 "-c",

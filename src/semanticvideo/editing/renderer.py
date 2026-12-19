@@ -1,4 +1,4 @@
-"""Render validated edit plans through one safe FFmpeg invocation."""
+"""Render validated edit plans with FFmpeg and an explicit local codec policy."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 
 from semanticvideo.editing.planner import validate_selection
 from semanticvideo.errors import RenderError
@@ -20,7 +21,7 @@ def render_edit_plan(
     executable: str = "ffmpeg",
     timeout_seconds: float = 3600,
     overwrite: bool = False,
-    encoder: str = "libx264",
+    encoder: str = "auto",
     proxy: bool = False,
 ) -> Path:
     """Re-encode and concatenate plan clips into a widely compatible MP4."""
@@ -65,6 +66,8 @@ def render_edit_plan(
         "-v",
         "error",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(source),
         "-filter_complex",
@@ -73,48 +76,76 @@ def render_edit_plan(
         "[proxy]" if proxy else "[outv]",
     ]
     if has_audio:
-        command.extend(("-map", "[outa]"))
-    if encoder not in {"libx264", "h264_nvenc", "h264_qsv", "h264_amf"}:
-        temporary.unlink(missing_ok=True)
-        raise ValueError("unsupported encoder")
-    command.extend(["-c:v", encoder, "-pix_fmt", "yuv420p"])
-    if encoder == "libx264":
-        command.extend(
-            ["-preset", "fast" if proxy else "medium", "-crf", "26" if proxy else "20"]
-        )
-    else:
-        command.extend(["-b:v", "2M" if proxy else "8M"])
-    if has_audio:
-        command.extend(("-c:a", "aac", "-b:a", "160k"))
+        command.extend(("-map", "[outa]", "-c:a", "aac", "-b:a", "160k"))
     command.extend(("-movflags", "+faststart", str(temporary)))
     try:
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            check=False,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_seconds,
-        )
-    except FileNotFoundError as error:
+        _encode_h264(command, encoder, timeout_seconds, proxy)
+        if not temporary.is_file() or temporary.stat().st_size == 0:
+            raise RenderError("ffmpeg completed without producing a video")
+        temporary.replace(output)
+    finally:
         _remove_partial(temporary)
-        raise RenderError(f"ffmpeg executable was not found: {executable!r}") from error
-    except subprocess.TimeoutExpired as error:
-        _remove_partial(temporary)
-        raise RenderError(
-            f"render timed out after {timeout_seconds:g} seconds"
-        ) from error
-    if completed.returncode != 0:
-        _remove_partial(temporary)
+    return output
+
+
+def _encode_h264(
+    command: list[str], encoder: str, timeout_seconds: float, proxy: bool = False
+) -> str:
+    """Prefer x264 and retry OpenH264 only for builds missing the x264 encoder."""
+    if encoder not in {
+        "auto",
+        "libx264",
+        "libopenh264",
+        "h264_nvenc",
+        "h264_qsv",
+        "h264_amf",
+    }:
+        raise ValueError("unsupported encoder")
+    selected = "libx264" if encoder == "auto" else encoder
+    deadline = monotonic() + timeout_seconds
+    while True:
+        options = ["-c:v", selected, "-pix_fmt", "yuv420p"]
+        if selected == "libx264":
+            options.extend(
+                [
+                    "-preset",
+                    "fast" if proxy else "medium",
+                    "-crf",
+                    "26" if proxy else "20",
+                ]
+            )
+        else:
+            options.extend(["-b:v", "2M" if proxy else "8M"])
+        try:
+            completed = subprocess.run(
+                [*command[:-1], *options, command[-1]],
+                capture_output=True,
+                check=False,
+                encoding="utf-8",
+                errors="replace",
+                timeout=max(0.0, deadline - monotonic()),
+            )
+        except FileNotFoundError as error:
+            raise RenderError(
+                f"ffmpeg executable was not found: {command[0]!r}"
+            ) from error
+        except subprocess.TimeoutExpired as error:
+            raise RenderError(
+                f"render timed out after {timeout_seconds:g} seconds"
+            ) from error
+        if completed.returncode == 0:
+            return selected
         detail = completed.stderr.strip() or "ffmpeg returned no diagnostic output"
+        if (
+            encoder == "auto"
+            and selected == "libx264"
+            and "Unknown encoder 'libx264'" in detail
+        ):
+            selected = "libopenh264"
+            continue
         raise RenderError(
             f"ffmpeg render failed with exit code {completed.returncode}: {detail}"
         )
-    if not temporary.is_file() or temporary.stat().st_size == 0:
-        _remove_partial(temporary)
-        raise RenderError("ffmpeg completed without producing a video")
-    temporary.replace(output)
-    return output
 
 
 def find_edit_plan(document: SemanticVideoDocument, plan_id: str | None) -> EditPlan:
