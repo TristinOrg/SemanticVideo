@@ -26,16 +26,23 @@ class Smoke {
         try { return Check(args); }
         catch (Exception e) {
             for (; e != null; e = e.InnerException)
-                Console.WriteLine(e.GetType().Name);
+                Console.WriteLine(e.GetType().Name + " " + e.Message);
             return 9;
         }
     }
+    static async System.Threading.Tasks.Task WaitFor(Button button) {
+        for (int n = 0; n < 1100 && !button.IsEnabled; n++)
+            await System.Threading.Tasks.Task.Delay(100);
+        if (!button.IsEnabled) throw new TimeoutException();
+    }
+
     static int Check(string[] args) {
         var assembly = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SemanticVideo.exe"));
         Type type = assembly.GetType("Desktop", true);
         var app = new Application();
+        var saved = Path.GetFullPath(Guid.NewGuid().ToString("N") + ".dat");
         var ui = Activator.CreateInstance(type,BindingFlags.NonPublic | BindingFlags.Instance,null,
-            new object[] {Path.GetFullPath("test-profiles.dat")},null);
+            new object[] {saved},null);
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         type.GetField("root",flags).SetValue(ui, Path.GetFullPath("results"));
         var w = (Window)type.GetField("window", flags).GetValue(ui);
@@ -65,7 +72,56 @@ class Smoke {
         key.Password = "fixture";
         selector.SelectedIndex = 3;
         if (key.Password != "" || url.Text != "http://127.0.0.1:11434") return 7;
-        settings.Close();
+        selector.SelectedIndex = 2;
+        url.Text = "http://127.0.0.1:18435/v1";
+        key.Password = "local-test-credential";
+        var model = (ComboBox)settings.FindName("Model");
+        model.Text = "fixture-model";
+        settings.ShowInTaskbar = false;
+        settings.WindowStartupLocation = WindowStartupLocation.Manual;
+        settings.Left = -5000;
+        bool live = args.Length == 2 && args[1] == "--live-loopback";
+        settings.ContentRendered += async delegate {
+            if (live) {
+                var test = (Button)settings.FindName("Test");
+                ((Button)settings.FindName("List")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitFor(test);
+                if (model.Items.Count == 0) throw new InvalidDataException();
+                model.SelectedIndex = 0;
+                test.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitFor(test);
+                var response = ((TextBlock)settings.FindName("Error")).Text;
+                Console.WriteLine(response);
+                if (!response.StartsWith("图片请求成功")) throw new InvalidDataException();
+            }
+            ((Button)settings.FindName("Apply")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        if (settings.ShowDialog() != true) return 10;
+        if (System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(saved)).Contains("local-test-credential")) return 11;
+        var restored = Activator.CreateInstance(type,flags,null,new object[]{saved},null);
+        var second = (Window)type.GetField("window",flags).GetValue(restored);
+        second.ShowInTaskbar = false;
+        second.WindowStartupLocation = WindowStartupLocation.Manual;
+        second.Left = -5000;
+        second.Show();
+        var restoredSettings = (Window)type.GetMethod("Settings",flags).Invoke(restored,null);
+        var restoredKey = (PasswordBox)restoredSettings.FindName("Key");
+        if (((ComboBox)restoredSettings.FindName("Provider")).SelectedIndex != 2 ||
+            ((ComboBox)restoredSettings.FindName("Model")).Text != model.Text ||
+            restoredKey.Password != "local-test-credential") return 12;
+        ((TextBox)restoredSettings.FindName("Url")).Text = "https://example.invalid/v1";
+        if (restoredKey.Password != "") return 13;
+        restoredSettings.Close();
+        second.Close();
+        var offline = (Window)type.GetMethod("Settings",flags).Invoke(ui,null);
+        ((ComboBox)offline.FindName("Provider")).SelectedIndex = 0;
+        offline.ShowInTaskbar = false;
+        offline.WindowStartupLocation = WindowStartupLocation.Manual;
+        offline.Left = -5000;
+        offline.ContentRendered += delegate {
+            ((Button)offline.FindName("Apply")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        if (offline.ShowDialog() != true) return 14;
         Snapshot(w,"start");
         w.Dispatcher.BeginInvoke(new Action(delegate {
             w.RaiseEvent(drop);
