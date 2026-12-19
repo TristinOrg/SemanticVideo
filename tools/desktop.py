@@ -6,6 +6,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import tomllib
 import urllib.request
@@ -150,6 +151,7 @@ def assemble(cache, folder):
         runtime / "semanticvideo",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
+    shutil.copyfile(UI / "vision.py", runtime / "vision.py")
     shutil.copyfile(UI / "worker.py", runtime / "worker.py")
     shutil.copy(ROOT / "LICENSE", folder)
     shutil.copy(UI / "README.md", folder)
@@ -183,6 +185,11 @@ def verify(archive, video, base):
         )
     subprocess.run(
         [folder / "Smoke.exe", clip], cwd=base, env=env, check=True, timeout=150
+    )
+    subprocess.run(
+        [sys.executable, UI / "verify_api.py", folder / "runtime", clip, base],
+        check=True,
+        env=env,
     )
     (result,) = (base / "results").iterdir()
     if (

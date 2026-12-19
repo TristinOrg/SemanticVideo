@@ -1,6 +1,7 @@
 """Local Windows desktop worker. One process per video, JSON lines on stdout."""
 
 import json
+import math
 import os
 import sys
 from collections import Counter
@@ -78,7 +79,13 @@ def preview(cv, image, hits, path):
     path.write_bytes(cv.imencode(".jpg", frame)[1].tobytes())
 
 
-def analyze(source, folder):
+def analyze(source, folder, config=None):
+    from vision import describe, endpoint, scenes
+
+    started = datetime.now(UTC)
+    external = config and config["provider"] != "offline"
+    if external:
+        endpoint(config)
     # Restrict the bundled decoder to local video containers, including nested IO.
     os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
         "protocol_whitelist;file|format_whitelist;mov,matroska,avi,mpeg,mpegts,flv,asf"
@@ -91,10 +98,11 @@ def analyze(source, folder):
     folder.mkdir(parents=True, exist_ok=True)
     assets = Path(__file__).parent
     weights = assets / "detector.caffemodel"
-    net = cv.dnn.readNetFromCaffe(
-        np.frombuffer((assets / "deploy.prototxt").read_bytes(), np.uint8),
-        np.frombuffer(weights.read_bytes(), np.uint8),
-    )
+    if not external:
+        net = cv.dnn.readNetFromCaffe(
+            np.frombuffer((assets / "deploy.prototxt").read_bytes(), np.uint8),
+            np.frombuffer(weights.read_bytes(), np.uint8),
+        )
     video = cv.VideoCapture(str(source), cv.CAP_FFMPEG)
     samples, cards = [], []
     counts = Counter()
@@ -105,6 +113,8 @@ def analyze(source, folder):
             raise ValueError("invalid video")
         # Keep every observation. Limit the size of the thumbnail gallery.
         step = max(1, round(fps))
+        if external:
+            step = max(round(fps * 5), math.ceil(total / config["limit"]), 1)
         stride = max(1, int(total / step / 120))
         # Track the last sampled frame separately from the last decoded frame.
         frames = 0
@@ -112,6 +122,8 @@ def analyze(source, folder):
         while video.grab():
             index = frames
             frames += 1
+            if external and len(cards) >= config["limit"]:
+                continue
             if index % step:
                 continue
             ok, image = video.retrieve()
@@ -123,11 +135,11 @@ def analyze(source, folder):
                 seconds = max(index / fps, last + step / fps)
             last = seconds
             sampled_index = index
-            hits = infer_frame(cv, net, image, 0.5)
+            hits = [] if external else infer_frame(cv, net, image, 0.5)
             labels = sorted({item.label for item in hits})
             fresh = any(name not in counts for name in labels)
             counts.update(labels)
-            if fresh or (len(samples) % stride == 0 and len(cards) < 160):
+            if external or fresh or (len(samples) % stride == 0 and len(cards) < 160):
                 name = f"{index}.jpg"
                 preview(cv, image, hits, folder / name)
                 cards.append(
@@ -137,6 +149,8 @@ def analyze(source, folder):
                         labels=" · ".join(LABELS[x] for x in labels),
                     )
                 )
+                if external:
+                    cards[-1]["labels"] = describe(config, (folder / name).read_bytes())
             samples.append((Fraction(seconds).limit_denominator(1000000), hits))
             send(
                 progress=min(98, int(frames * 100 / total)) if total > 0 else -1,
@@ -168,7 +182,11 @@ def analyze(source, folder):
             ),
         ),
     )
-    result = associate(doc, samples, fingerprint(weights), fps / step)
+    result = (
+        scenes(doc, cards, config, started)
+        if external
+        else associate(doc, samples, fingerprint(weights), fps / step)
+    )
     (folder / "video.semantic.json").write_text(
         result.model_dump_json(), encoding="utf8"
     )
@@ -179,9 +197,20 @@ def analyze(source, folder):
         duration=duration,
         size=f"{w} x {h}",
         cards=cards,
-        summary="    ".join(f"{LABELS[x]} x {n}" for x, n in counts.most_common()),
+        summary=f"{config['model']} · {len(cards)} 条画面描述"
+        if external
+        else "    ".join(f"{LABELS[x]} x {n}" for x, n in counts.most_common()),
     )
 
 
 if __name__ == "__main__":
-    analyze(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]))
+    from vision import ProviderError
+
+    settings = (
+        json.loads(sys.stdin.buffer.readline()) if "--settings" in sys.argv else None
+    )
+    try:
+        analyze(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]), settings)
+    except ProviderError as exc:
+        send(error=str(exc))
+        sys.exit(1)
