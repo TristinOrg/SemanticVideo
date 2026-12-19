@@ -501,3 +501,42 @@ def test_semantic_chapter_boundary() -> None:
     result = _summaries(rows, t(4))
     assert len(result[0].child_ids) == 2
     assert result[2].time_range.start.seconds == 2
+
+
+def test_sound_intervals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+    from unittest.mock import MagicMock
+
+    from semanticvideo.analysis import sounds
+
+    source = tmp_path / "video"
+    source.write_bytes(b"test")
+    configure_pipeline(monkeypatch, source)
+    labels = tmp_path / "map.csv"
+    labels.write_text(
+        "index,display_name\n" + "".join(f"{i},Music\n" for i in range(521))
+    )
+
+    class Row:
+        def argmax(self) -> int:
+            return 0
+
+        def __getitem__(self, key: int) -> float:
+            return 0.91
+
+    scores = MagicMock(ndim=2, shape=(2, 521))
+    scores.__iter__.return_value = iter([Row(), Row()])
+    module = MagicMock()
+    module.InferenceSession.return_value.run.return_value = [scores]
+    module.frombuffer.return_value = bytes(16000)
+    monkeypatch.setattr(sounds, "import_module", lambda name: module)
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: MagicMock(returncode=0, stdout=b"")
+    )
+    doc = pipeline.analyze_video(
+        source, describer=StubDescriber(), sound_model=source, sound_labels=labels
+    )
+    assert doc.annotations[-1].time_range.end_fraction == 1
+    assert doc.capabilities[-1].provider == "YAMNet"
+    with pytest.raises(ValueError):
+        pipeline.analyze_video(source, describer=StubDescriber(), sound_labels=labels)

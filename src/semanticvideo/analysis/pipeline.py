@@ -104,6 +104,8 @@ def analyze_video(
     transcript: TranscriptResult | None = None,
     imported_location: LocationInfo | None = None,
     motion_frames: bool = False,
+    sound_model: Path | None = None,
+    sound_labels: Path | None = None,
     batch_frames: bool = False,
     dynamic_frames: bool = False,
     adaptive_frames: bool = False,
@@ -119,6 +121,8 @@ def analyze_video(
 ) -> SemanticVideoDocument:
     """Generate one reusable, time-aligned SemanticVideo JSON document."""
 
+    if (sound_model is None) != (sound_labels is None):
+        raise ValueError("supply both --sound-model and --sound-labels")
     invalid = set(include) - INCLUDE_CHOICES
     if invalid:
         raise ValueError(f"unknown optional information: {', '.join(sorted(invalid))}")
@@ -704,7 +708,7 @@ def analyze_video(
         extensions["org.semanticvideo.ffprobe"] = cast(JsonValue, raw)
 
     full_range = TimeRange(start=RationalTime(value=0, rate=1), duration=media.duration)
-    capabilities = (
+    capabilities: tuple[CapabilityReport, ...] = (
         CapabilityReport(
             name="media",
             status=CapabilityStatus.COMPLETE,
@@ -746,6 +750,28 @@ def analyze_video(
         audio_capability,
         location_capability,
     )
+    if sound_model and sound_labels:
+        from semanticvideo.analysis.sounds import classify
+
+        annotations.extend(
+            classify(
+                media_path,
+                sound_model,
+                sound_labels,
+                media.duration.fraction,
+                ffmpeg_executable,
+                timeout_seconds,
+            )
+        )
+        capabilities = (
+            *capabilities,
+            CapabilityReport(
+                name="sound_events",
+                provider="YAMNet",
+                status=CapabilityStatus.PARTIAL,
+                analyzed_fields=("audio.sound_events",),
+            ),
+        )
     completed_at = datetime.now(UTC)
     all_annotation_ids = tuple(annotation.id for annotation in annotations)
     run = AnalysisRun(

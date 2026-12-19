@@ -111,6 +111,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Prioritize motion without increasing the frame count.",
     )
+    analyze_parser.add_argument(
+        "--sound-model", type=Path, help="Local waveform YAMNet ONNX file."
+    )
+    analyze_parser.add_argument(
+        "--sound-labels", type=Path, help="YAMNet class map CSV."
+    )
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -509,6 +515,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     agent_response.location if agent_response is not None else None
                 ),
                 batch_frames=args.batch_frames,
+                sound_model=args.sound_model,
+                sound_labels=args.sound_labels,
                 dynamic_frames=args.dynamic_frames,
                 motion_frames=args.motion_frames,
                 adaptive_frames=args.adaptive_frames,
