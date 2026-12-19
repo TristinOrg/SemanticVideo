@@ -44,10 +44,10 @@ def ask(
         answer = first.text
         if re.search(r"\bwhen\b|什么时候|几秒", question, re.I) and first.time_range:
             span = first.time_range
-            answer = (
-                f"{span.start.seconds:.3f} - "
-                f"{float(span.end_fraction):.3f} s · {answer}"
-            )
+            stamp = f"{span.start.seconds:.3f}"
+            if span.duration.seconds >= 0.001:
+                stamp += f" - {float(span.end_fraction):.3f}"
+            answer = f"{stamp} s · {answer}"
     return {
         "answer": answer,
         "status": "matches" if evidence else "unknown",

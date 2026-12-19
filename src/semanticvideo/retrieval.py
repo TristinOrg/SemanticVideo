@@ -68,7 +68,17 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
             if isinstance(annotation.value, dict)
             else annotation.value.model_dump(exclude_none=True)
         )
-        text = " ".join(_strings(value))
+        text = " ".join(
+            dict.fromkeys(
+                _strings(
+                    {
+                        key: item
+                        for key, item in value.items()
+                        if not key.endswith(("_id", "_ids"))
+                    }
+                )
+            )
+        )
         if text:
             rows.append(
                 _record(
