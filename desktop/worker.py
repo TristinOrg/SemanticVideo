@@ -1,14 +1,15 @@
 """Windows desktop worker with reusable local inference and JSON lines IPC."""
 
 import json
-import os
 import sys
-from datetime import UTC, datetime
-from fractions import Fraction
 from pathlib import Path
-from uuid import uuid4
 
-from semanticvideo.schema import MediaInfo, SemanticVideoDocument, VideoStream
+from semanticvideo.schema import (
+    AnnotationStatus,
+    ProvenanceSource,
+    SceneAnnotation,
+    VideoStream,
+)
 from semanticvideo.studio import export_studio
 
 
@@ -24,126 +25,121 @@ def send(**data):
     print(json.dumps(data), flush=True)
 
 
-def preview(cv, image, path):
-    h, w = image.shape[:2]
-    scale = min(640 / w, 420 / h, 1)
-    w, h = max(1, round(w * scale)), max(1, round(h * scale))
-    frame = cv.resize(image, (w, h), interpolation=cv.INTER_AREA)
-    path.write_bytes(cv.imencode(".jpg", frame)[1].tobytes())
+class DesktopDescriber:
+    name = "semanticvideo-vision"
+    version = "2"
+    status = AnnotationStatus.MACHINE_GENERATED
+    frame_only = True
+
+    def __init__(self, config, session):
+        import hashlib
+
+        self.config = config
+        self.session = session
+        self.provider = config["provider"]
+        self.model = config["model"]
+        self.cache_namespace = hashlib.sha256(
+            config.get("url", "").encode()
+        ).hexdigest()
+        self.source = (
+            ProvenanceSource.LOCAL_MODEL
+            if self.provider == "bundled"
+            else ProvenanceSource.REMOTE_MODEL
+        )
+
+    def describe(self, shot_id, frames, *, language):
+        import cv2 as cv
+        import numpy as np
+        from vision import ProviderError, describe
+
+        from semanticvideo.analysis.structured import parse_scene
+
+        image = cv.imdecode(
+            np.frombuffer(frames[0].read_bytes(), np.uint8), cv.IMREAD_COLOR
+        )
+        if self.provider == "bundled":
+            text = self.session.caption(cv, image)
+        else:
+            h, w = image.shape[:2]
+            scale = min(1, 768 / max(h, w))
+            frame = cv.resize(
+                image,
+                (max(1, round(w * scale)), max(1, round(h * scale))),
+                interpolation=cv.INTER_AREA,
+            )
+            text = describe(self.config, cv.imencode(".jpg", frame)[1].tobytes())
+        try:
+            return parse_scene(text)
+        except ValueError as e:
+            raise ProviderError("模型返回了不完整的 JSON，请检查模型或输出限制") from e
 
 
 def analyze(source, folder, config, session):
-    from vision import describe, endpoint, exact, scenes
+    from caption import MODEL
+    from vision import endpoint
 
-    started = datetime.now(UTC)
+    from semanticvideo.analysis.pipeline import analyze_video
+
     if not config or config["provider"] == "offline":
         config = {"provider": "bundled"}
     bundled = config["provider"] == "bundled"
     spacing = interval(config)
     if bundled:
-        from caption import MODEL
-
-        config = {"provider": "bundled", "model": MODEL, "interval": spacing}
+        config = dict(config, model=MODEL)
     else:
         endpoint(config)
-    # Restrict the bundled decoder to local video containers, including nested IO.
-    os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-        "protocol_whitelist;file|format_whitelist;mov,matroska,avi,mpeg,mpegts,flv,asf"
-        "|enable_drefs;0"
-    )
-    import cv2 as cv
-
-    cv.setNumThreads(min(6, os.cpu_count() or 1))
+    tools = Path(__file__).parent / "media-tools"
     folder.mkdir(parents=True, exist_ok=True)
-    video = cv.VideoCapture(str(source), cv.CAP_FFMPEG)
-    cards = []
-    try:
-        fps = video.get(cv.CAP_PROP_FPS)
-        total = video.get(cv.CAP_PROP_FRAME_COUNT)
-        if not video.isOpened() or not 0 < fps <= 1000:
-            raise ValueError("invalid video")
-        if not bundled and total > 0:
-            spacing = max(spacing, total / fps / config["limit"])
-        frames = 0
-        last = -1
-        due = 0
-        previous = -1
-        while video.grab():
-            index = frames
-            frames += 1
-            if not bundled and len(cards) >= config["limit"]:
-                continue
-            # Absolute timestamps avoid accumulating rounding error at fractional FPS.
-            seconds = video.get(cv.CAP_PROP_POS_MSEC) / 1000
-            if not seconds > previous:
-                seconds = max(index / fps, previous + 1 / fps)
-            previous = seconds
-            if seconds + 1e-6 < due:
-                continue
-            due = (int((seconds + 1e-6) / spacing) + 1) * spacing
-            ok, image = video.retrieve()
-            if not ok:
-                raise ValueError("unreadable frame")
-            h, w = image.shape[:2]
-            last = seconds
-            sampled_index = index
-            name = f"{index}.jpg"
-            preview(cv, image, folder / name)
-            progress = min(98, int(frames * 100 / total)) if total > 0 else -1
-            send(progress=progress, frames=len(cards))
-            text = (
-                session.caption(cv, image)
-                if bundled
-                else describe(config, (folder / name).read_bytes())
-            )
-            cards.append(dict(image=name, time=seconds, labels=text))
-            send(
-                progress=progress,
-                frames=len(cards),
-                backend=session.backend if bundled else "",
-            )
-        if not cards:
-            raise ValueError("no samples")
-        duration = max(frames / fps, last + (frames - sampled_index) / fps)
-        fourcc = int(video.get(cv.CAP_PROP_FOURCC))
-        codec = "".join(chr((fourcc >> i) & 255) for i in range(0, 32, 8))
-    finally:
-        video.release()
-    doc = SemanticVideoDocument(
-        document_id=uuid4().hex,
-        generated_at=datetime.now(UTC),
-        media=MediaInfo(
-            id="source",
-            uri=str(source),
-            file_size=source.stat().st_size,
-            duration=exact(Fraction(duration).limit_denominator(1000000)),
-            streams=(
-                VideoStream(
-                    id="video",
-                    index=0,
-                    width=w,
-                    height=h,
-                    codec=codec if codec.isprintable() else "unknown",
-                ),
-            ),
-        ),
+
+    def progress(n, total):
+        send(
+            progress=int(95 * n / total),
+            frames=n,
+            backend=session.backend if bundled else "",
+        )
+
+    result = analyze_video(
+        source,
+        describer=DesktopDescriber(config, session),
+        language="zh",
+        interval_seconds=spacing,
+        sample_limit=None if bundled else config["limit"],
+        include={"technical", "checksum"},
+        evidence_directory=folder,
+        artifact_uri_base=folder,
+        ffprobe_executable=str(tools / "ffprobe.exe"),
+        ffmpeg_executable=str(tools / "ffmpeg.exe"),
+        cache_path=folder.parent / ".semanticvideo.sqlite",
+        progress=progress,
     )
-    if bundled:
-        config["backend"] = session.backend
-    result = scenes(doc, cards, config | {"interval": spacing}, started)
+    stream = next(x for x in result.media.streams if isinstance(x, VideoStream))
+    scenes = [a for a in result.annotations if isinstance(a, SceneAnnotation)]
+    cards = [
+        dict(
+            image=artifact.uri, time=a.time_range.start.seconds, labels=a.value.summary
+        )
+        for a, artifact in zip(scenes, result.artifacts, strict=True)
+    ]
+    run = result.analysis_runs[0]
+    backend = (
+        (session.backend if run.parameters["description_calls"] else "缓存")
+        if bundled
+        else ""
+    )
+    run.parameters["backend"] = backend
     (folder / "video.semantic.json").write_text(
-        result.model_dump_json(), encoding="utf8"
+        result.model_dump_json(exclude_none=True), encoding="utf8"
     )
     export_studio(result, folder / "Studio.html")
     send(
         progress=100,
-        backend=session.backend if bundled else "",
+        backend=backend,
         loads=session.loads if bundled else 0,
         frames=len(cards),
-        duration=duration,
-        size=f"{w} x {h}",
+        duration=result.media.duration.seconds,
+        size=f"{stream.width} x {stream.height}",
         cards=cards,
-        summary=f"{config['model']} · {len(cards)} 条画面描述",
+        summary=f"{config['model']} · {len(cards)} 个片段 · 缓存命中 {run.parameters['cache_hits']}",
     )
 
 

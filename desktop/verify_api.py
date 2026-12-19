@@ -96,7 +96,11 @@ def verify(runtime, clip, base):
             assert result.returncode == 0, result.stderr
             manifest = (folder / "video.semantic.json").read_text(encoding="utf8")
             assert config["key"] not in manifest and address not in manifest
-            items = json.loads(manifest)["annotations"]
+            items = [
+                a
+                for a in json.loads(manifest)["annotations"]
+                if a["id"].startswith("annotation.scene.")
+            ]
             assert 1 <= len(requests) == len(items) <= 2
             assert items[0]["value"]["summary"] == "测试画面"
             assert (folder / "Studio.html").exists()

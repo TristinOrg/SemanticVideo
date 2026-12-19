@@ -4,22 +4,7 @@ import base64
 import http.client
 import ipaddress
 import json
-from datetime import UTC, datetime
-from fractions import Fraction
 from urllib.parse import quote, urlencode, urlsplit
-
-from semanticvideo.schema import (
-    AnalysisRun,
-    AnnotationStatus,
-    GeneratorInfo,
-    Provenance,
-    ProvenanceSource,
-    RationalTime,
-    SceneAnnotation,
-    SceneInfo,
-    SemanticVideoDocument,
-    TimeRange,
-)
 
 
 class ProviderError(Exception):
@@ -266,59 +251,3 @@ if __name__ == "__main__":
     except Exception:
         reply = {"error": "请检查地址、认证和接口格式。也可手动填写模型 ID"}
     print(json.dumps(reply))
-
-
-def exact(value):
-    return RationalTime(value=value.numerator, rate=value.denominator)
-
-
-def scenes(doc, cards, config, started):
-    now = datetime.now(UTC)
-    name = config["provider"]
-    origin = Provenance(
-        source=ProvenanceSource.LOCAL_MODEL
-        if name == "bundled"
-        else ProvenanceSource.REMOTE_MODEL,
-        generated_at=now,
-        generator=GeneratorInfo(
-            name=name, version="1", provider=name, model=config["model"]
-        ),
-    )
-    annotations = []
-    for i, card in enumerate(cards):
-        t = Fraction(card["time"]).limit_denominator(1000000)
-        end = (
-            Fraction(cards[i + 1]["time"]).limit_denominator(1000000)
-            if i + 1 < len(cards)
-            else doc.media.duration.fraction
-        )
-        annotations.append(
-            SceneAnnotation(
-                id=f"scene.{i}",
-                time_range=TimeRange(
-                    start=exact(t),
-                    duration=exact(end - t),
-                ),
-                provenance=(origin,),
-                status=AnnotationStatus.MACHINE_GENERATED,
-                value=SceneInfo(summary=card["labels"]),
-            )
-        )
-    run = AnalysisRun(
-        id="vision",
-        started_at=started,
-        completed_at=now,
-        analyzer=name,
-        analyzer_version="1",
-        annotation_ids=tuple(a.id for a in annotations),
-        parameters={
-            "model": config["model"],
-            "samples": len(cards),
-            "interval_seconds": config["interval"],
-            **({"backend": config["backend"]} if name == "bundled" else {}),
-        },
-    )
-    return SemanticVideoDocument.model_validate(
-        doc.model_dump()
-        | {"annotations": annotations, "analysis_runs": [run], "generated_at": now}
-    )

@@ -45,6 +45,7 @@ def dependencies():
         "typing-extensions",
         "annotated-types",
         "pillow",
+        "opentimelineio",
     ):
         package = next(p for p in lock["package"] if p["name"] == name)
         (wheel,) = [
@@ -218,17 +219,27 @@ def assemble(cache, folder):
             shutil.copyfile(path, runtime / name)
     bundle_captions(cache, runtime, notices)
     shutil.copyfile(UI / "caption.py", runtime / "caption.py")
-    # Ship only the schema and report writer used by the native client.
-    src = ROOT / "src/semanticvideo"
-    package = runtime / "semanticvideo"
     shutil.copytree(
-        src / "schema",
-        package / "schema",
+        ROOT / "src/semanticvideo",
+        runtime / "semanticvideo",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
-    (package / "__init__.py").touch()
-    for filename in ("storage.py", "studio.py", "studio.html"):
-        shutil.copyfile(src / filename, package / filename)
+    url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-19-13-21/ffmpeg-N-130314-g0fdbea2f63-win64-lgpl.zip"
+    sha = "3dc3de7d251d38ad478b4d838a0d4884cf6f79364a5230995feba436cafb323d"
+    notices.append(
+        f"FFmpeg {sha} {url}  https://github.com/FFmpeg/FFmpeg/tree/0fdbea2f63  https://github.com/FFmpeg-Builds/FFmpeg-Builds"
+    )
+    media = runtime / "media-tools"
+    media.mkdir()
+    with zipfile.ZipFile(fetch(cache, "ffmpeg.zip", url, sha)) as archive:
+        for member in archive.namelist():
+            if Path(member).name in {
+                "ffmpeg.exe",
+                "ffprobe.exe",
+                "LICENSE.txt",
+                "README.txt",
+            }:
+                (media / Path(member).name).write_bytes(archive.read(member))
     shutil.copyfile(UI / "vision.py", runtime / "vision.py")
     shutil.copyfile(UI / "worker.py", runtime / "worker.py")
     shutil.copy(ROOT / "LICENSE", folder)
@@ -276,7 +287,7 @@ def verify(archive, video, base):
         check=True,
         env=env,
     )
-    result, repeated = (base / "results").iterdir()
+    result, repeated = (p for p in (base / "results").iterdir() if p.is_dir())
     if not (repeated / "Studio.html").exists():
         raise ValueError("second local job failed")
     manifest = json.loads((result / "video.semantic.json").read_text(encoding="utf8"))
