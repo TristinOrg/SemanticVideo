@@ -38,17 +38,39 @@ def _summaries(
         )
         for item in observations
     )
-    video_text = " ".join(
-        dict.fromkeys(item.description.resolved_summary for item in observations)
-    )
+    chapters = []
+    for offset in range(0, len(shot_summaries), 8):
+        group = shot_summaries[offset : offset + 8]
+        first = group[0].time_range
+        captions = list(dict.fromkeys(s.text for s in group))
+        chapters.append(
+            SemanticSummary(
+                id=f"summary.chapter.{len(chapters) + 1:04d}",
+                level=SummaryLevel.CHAPTER,
+                text=" ".join(captions[:3]),
+                time_range=TimeRange(
+                    start=first.start,
+                    duration=_fraction_time(
+                        group[-1].time_range.end_fraction - first.start_fraction
+                    ),
+                ),
+                child_ids=tuple(s.id for s in group),
+            )
+        )
+    parents = chapters if len(chapters) > 1 else list(shot_summaries)
+    video_text = " ".join(dict.fromkeys(item.text for item in parents[:5]))
     video = SemanticSummary(
         id="summary.video",
         level=SummaryLevel.VIDEO,
         text=video_text,
         time_range=TimeRange(start=RationalTime(value=0, rate=1), duration=duration),
-        child_ids=tuple(item.id for item in shot_summaries),
+        child_ids=tuple(item.id for item in parents),
     )
-    return (video, *shot_summaries)
+    return (
+        (video, *chapters, *shot_summaries)
+        if len(chapters) > 1
+        else (video, *shot_summaries)
+    )
 
 
 def _moments(observations: list[_ShotObservation]) -> tuple[SemanticMoment, ...]:

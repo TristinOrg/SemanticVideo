@@ -390,3 +390,26 @@ def test_request_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
     doc = pipeline.analyze_video(source, describer=StubDescriber(), workers=2)
     assert [s.id for s in doc.segments] == ["shot.0001", "shot.0002"]
+
+
+def test_long_summary_has_chapter_links() -> None:
+    from semanticvideo.analysis.relations import _ShotObservation
+    from semanticvideo.analysis.summaries import _summaries
+    from semanticvideo.schema import TimeRange
+
+    def t(i: int) -> RationalTime:
+        return RationalTime(value=i, rate=1)
+
+    items = [
+        _ShotObservation(
+            i,
+            TimeRange(start=t(i), duration=t(1)),
+            (),
+            ShotDescription(summary=str(i)),
+            FrameSignals(1, 1, 1, 1, 0),
+        )
+        for i in range(17)
+    ]
+    summaries = _summaries(items, t(17))
+    assert len(summaries[0].child_ids) == 3
+    assert summaries[3].time_range.end_fraction == 17
