@@ -113,3 +113,16 @@ def test_no_output_alias(tmp_path: Path) -> None:
     path.write_bytes(b"video")
     assert main(["analyze", str(path), "--provider", "offline", "-o", str(path)]) == 1
     assert path.read_bytes() == b"video"
+
+
+def test_undo_review(tmp_path: Path) -> None:
+    dest = tmp_path / "copy.json"
+    dest.write_bytes(example.read_bytes())
+    original = SemanticVideoDocument.model_validate_json(dest.read_bytes())
+    assert main(["review", str(dest), "annotation.scene.23", "reject"]) == 0
+    assert main(["undo-review", str(dest)]) == 0
+    assert (
+        SemanticVideoDocument.model_validate_json(dest.read_bytes()).annotations
+        == original.annotations
+    )
+    assert main(["undo-review", str(dest)]) == 1

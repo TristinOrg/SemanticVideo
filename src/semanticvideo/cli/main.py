@@ -396,6 +396,10 @@ def build_parser() -> argparse.ArgumentParser:
         "tracks", help="Trace linked entities through source intervals."
     )
     track.add_argument("manifest", nargs="+", type=Path)
+    undo_parser = commands.add_parser(
+        "undo-review", help="Undo the latest annotation review."
+    )
+    undo_parser.add_argument("manifest", type=Path)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -717,6 +721,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     ensure_ascii=False,
                 )
             )
+            return 0
+        if args.command == "undo-review":
+            from semanticvideo.lifecycle import undo
+
+            _write_document_atomic(undo(_read_document(args.manifest)), args.manifest)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library
