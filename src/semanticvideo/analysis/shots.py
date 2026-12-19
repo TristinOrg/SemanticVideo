@@ -5,10 +5,14 @@ from __future__ import annotations
 import math
 import re
 import subprocess
+from collections.abc import Iterable
 from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path
 
+from PIL import Image, ImageChops
+
+from semanticvideo.analysis.movement import preview_frames
 from semanticvideo.errors import FFmpegExecutionError, FFmpegNotFoundError
 from semanticvideo.schema import RationalTime, TimeRange
 
@@ -244,40 +248,20 @@ def motion_scores(
     path: Path, executable: str = "ffmpeg", timeout: float = 300
 ) -> list[int]:
     """Two thumbnail samples per second. Index i represents the bin center."""
-    command = [
-        executable,
-        "-nostdin",
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-i",
-        str(path),
-        "-an",
-        "-vf",
-        "fps=2,scale=64:36",
-        "-pix_fmt",
-        "gray",
-        "-f",
-        "rawvideo",
-        "-",
-    ]
-    try:
-        output = subprocess.run(
-            command, timeout=timeout, check=True, capture_output=True
-        ).stdout
-    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
-        raise FFmpegExecutionError("motion scan", -1, str(exc)) from exc
-    return differences(output, 64 * 36)
+    return _differences(preview_frames(path, executable, timeout, 2))
 
 
 def differences(data: bytes, width: int) -> list[int]:
-    from PIL import Image, ImageChops
+    return _differences(
+        Image.frombytes("L", (width, 1), data[offset : offset + width])
+        for offset in range(0, len(data) - width + 1, width)
+    )
 
+
+def _differences(frames: Iterable[Image.Image]) -> list[int]:
     scores = []
     last = None
-    for offset in range(0, len(data) - width + 1, width):
-        frame = Image.frombytes("L", (width, 1), data[offset : offset + width])
+    for frame in frames:
         score = 0
         if last is not None:
             hist = ImageChops.difference(last, frame).histogram()
