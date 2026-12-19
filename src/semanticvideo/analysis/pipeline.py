@@ -17,6 +17,7 @@ from semanticvideo import __version__
 from semanticvideo.analysis.cache import ShotCache
 from semanticvideo.analysis.engine import Engine
 from semanticvideo.analysis.events import visual_changes
+from semanticvideo.analysis.registry import StageGraph
 from semanticvideo.analysis.relations import (
     _duplicate_groups,
     _infer_relations,
@@ -255,7 +256,7 @@ def analyze_video(
             shot_id = f"shot.{index:04d}"
             timestamps = layout[shot_id][1]
             frames: list[Path] = []
-            batch_data = ()
+            batch_data: tuple[bytes, ...] = ()
             if batch_frames and not prepared:
                 from functools import partial
 
@@ -359,8 +360,28 @@ def analyze_video(
                 else transcribe()
             )
 
-    relations = _infer_relations(observations)
-    duplicate_groups = _duplicate_groups(relations)
+    graph = StageGraph()
+    graph.add("observations", lambda: observations)
+    graph.add("relations", _infer_relations, "observations")
+    graph.add("duplicates", _duplicate_groups, "relations")
+    graph.add("moments", _moments, "observations")
+    graph.add(
+        "summaries", lambda rows: _summaries(rows, media.duration), "observations"
+    )
+    graph.add(
+        "changes",
+        lambda rows: tuple(
+            e
+            for o in rows
+            for e in visual_changes(
+                o.shot_id, o.representative_times, o.frame_signals.hashes
+            )
+        ),
+        "observations",
+    )
+    results = graph.execute(workers)
+    relations = results["relations"]
+    duplicate_groups = results["duplicates"]
     annotations: list[Annotation] = []
     segments: list[Segment] = []
     detector_provenance = _automated_provenance(
@@ -710,6 +731,7 @@ def analyze_video(
         completed_at=completed_at,
         capabilities=tuple(item.name for item in capabilities),
         parameters={
+            "stages": list(results),
             "scene_threshold": scene_threshold,
             "minimum_shot_duration": minimum_shot_duration,
             "frames_per_shot": frames_per_shot,
@@ -738,15 +760,8 @@ def analyze_video(
         analysis_runs=(run,),
         capabilities=capabilities,
         relations=relations,
-        moments=_moments(observations)
-        + tuple(
-            e
-            for o in observations
-            for e in visual_changes(
-                o.shot_id, o.representative_times, o.frame_signals.hashes
-            )
-        ),
-        summaries=_summaries(observations, media.duration),
+        moments=results["moments"] + results["changes"],
+        summaries=results["summaries"],
         extensions=extensions,
     )
 

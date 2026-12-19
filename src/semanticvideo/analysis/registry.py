@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
 from pathlib import Path
+from typing import Any
 
 from pydantic import JsonValue
 
@@ -56,3 +57,33 @@ class Registry:
                 results.update((n, job.result()) for n, job in jobs.items())
                 graph.done(*ready)
         return results
+
+
+class StageGraph:
+    """Schedule typed internal results without forcing frames through JSON."""
+
+    def __init__(self) -> None:
+        self.steps: dict[str, tuple[Callable[..., Any], tuple[str, ...]]] = {}
+
+    def add(self, name: str, run: Callable[..., Any], *dependencies: str) -> None:
+        if name in self.steps:
+            raise ValueError(f"duplicate stage {name}")
+        self.steps[name] = (run, dependencies)
+
+    def execute(self, workers: int) -> dict[str, Any]:
+        graph = TopologicalSorter(
+            {name: deps for name, (_, deps) in self.steps.items()}
+        )
+        graph.prepare()
+        values: dict[str, Any] = {}
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            while graph.is_active():
+                tasks = {}
+                for key in graph.get_ready():
+                    if key not in self.steps:
+                        raise ValueError(f"unknown stage {key}")
+                    function, deps = self.steps[key]
+                    tasks[key] = pool.submit(function, *(values[d] for d in deps))
+                values.update((key, f.result()) for key, f in tasks.items())
+                graph.done(*tasks)
+        return values
