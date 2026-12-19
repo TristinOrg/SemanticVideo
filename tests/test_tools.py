@@ -13,3 +13,13 @@ def test_migration(tmp_path: Path) -> None:
     assert main(["migrate", str(example), "-o", str(dest)]) == 0
     doc = SemanticVideoDocument.model_validate_json(dest.read_bytes())
     assert doc.schema_version == "0.3.0" and migrate(doc) == doc
+
+
+def test_review(tmp_path: Path) -> None:
+    dest = tmp_path / "copy.json"
+    dest.write_bytes(example.read_bytes())
+    for decision in ("reject", "approve"):
+        assert main(["review", str(dest), "annotation.scene.23", decision]) == 0
+    doc = SemanticVideoDocument.model_validate_json(dest.read_bytes())
+    history = doc.extensions["org.semanticvideo.reviews"]
+    assert isinstance(history, list) and len(history) == 2

@@ -59,6 +59,8 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
         )
         rows.append(_record(document, moment.id, "moment", text, moment.time_range))
     for annotation in document.annotations:
+        if annotation.status == "rejected":
+            continue
         value = (
             annotation.value
             if isinstance(annotation.value, dict)

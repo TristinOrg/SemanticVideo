@@ -96,6 +96,7 @@ def apply_supplement(
     for incoming in supplement.annotations:
         existing = annotations.get(incoming.id)
         if existing is not None and existing.status in {
+            AnnotationStatus.REJECTED,
             AnnotationStatus.HUMAN_AUTHORED,
             AnnotationStatus.HUMAN_REVIEWED,
         }:

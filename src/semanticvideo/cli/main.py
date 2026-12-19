@@ -327,6 +327,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     migrate_parser.add_argument("manifest", type=Path)
     migrate_parser.add_argument("--output", "-o", type=Path, required=True)
+    review_parser = commands.add_parser(
+        "review", help="Record a human annotation decision."
+    )
+    review_parser.add_argument("manifest", type=Path)
+    review_parser.add_argument("annotation")
+    review_parser.add_argument("decision", choices=["approve", "reject"])
+    review_parser.add_argument("--note", default="")
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -502,6 +509,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             from semanticvideo.lifecycle import migrate
 
             _write_document_atomic(migrate(_read_document(args.manifest)), args.output)
+            return 0
+        if args.command == "review":
+            from semanticvideo.lifecycle import review
+
+            updated = review(
+                _read_document(args.manifest),
+                args.annotation,
+                args.decision == "approve",
+                args.note,
+            )
+            _write_document_atomic(updated, args.manifest)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

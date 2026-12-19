@@ -122,6 +122,7 @@ def _candidates(
                     (annotation := annotations.get(annotation_id)),
                     EditorialAnnotation,
                 )
+                and annotation.status != "rejected"
             ),
             None,
         )
