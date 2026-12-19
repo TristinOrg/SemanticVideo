@@ -47,6 +47,7 @@ partial class Desktop {
         var items = profiles.Where(p => p.provider != "bundled" && p.provider != "offline").ToList();
         foreach (var item in items) if (item.interval == 0) item.interval = 5;
         items.Insert(0, Local(previous != null && previous.interval > 0 ? previous.interval : 2));
+        items[0].noCache = previous != null && previous.noCache;
         profiles = items.ToArray();
         active = Math.Max(0, items.IndexOf(selected));
         RefreshProfile();
@@ -106,6 +107,7 @@ partial class Desktop {
         var remove = (Button)dialog.FindName("Remove");
         var list = (Button)dialog.FindName("List");
         var test = (Button)dialog.FindName("Test");
+        var noCache = (CheckBox)dialog.FindName("NoCache");
         var interval = (TextBox)dialog.FindName("Interval");
         var estimate = (TextBlock)dialog.FindName("Estimate");
         Func<double> seconds = delegate {
@@ -209,6 +211,7 @@ partial class Desktop {
             remove.IsEnabled = i > 0 && !bundled;
             ((FrameworkElement)dialog.FindName("Fields")).Visibility = i == 0 || bundled ? Visibility.Collapsed : Visibility.Visible;
             var p = entries[i];
+            noCache.IsChecked = p.noCache;
             interval.Text = p.interval.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (bundled) {
                 key.Clear();
@@ -261,6 +264,7 @@ partial class Desktop {
                 p.interval = seconds();
                 entries[i] = p;
             }
+            entries[i].noCache = noCache.IsChecked == true;
             try {
                 new Profiles { Items = entries, Active = i }.Save(settingsPath);
             } catch (Exception) { status.Text = "配置加密保存失败。请检查磁盘权限。"; return; }

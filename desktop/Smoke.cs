@@ -155,6 +155,7 @@ class Smoke {
         var model = (ComboBox)settings.FindName("Model");
         model.Text = "fixture-model";
         ((TextBox)settings.FindName("Interval")).Text = "1.5";
+        ((CheckBox)settings.FindName("NoCache")).IsChecked = true;
         settings.ShowInTaskbar = false;
         settings.WindowStartupLocation = WindowStartupLocation.Manual;
         settings.Left = -5000;
@@ -187,6 +188,7 @@ class Smoke {
         if (((ComboBox)restoredSettings.FindName("Provider")).SelectedIndex != 2 ||
             ((ComboBox)restoredSettings.FindName("Model")).Text != model.Text ||
             ((TextBox)restoredSettings.FindName("Interval")).Text != "1.5" ||
+            ((CheckBox)restoredSettings.FindName("NoCache")).IsChecked != true ||
             restoredKey.Password != "local-test-credential") return 12;
         ((TextBox)restoredSettings.FindName("Url")).Text = "https://example.invalid/v1";
         if (restoredKey.Password != "") return 13;
@@ -194,6 +196,7 @@ class Smoke {
         second.Close();
         var offline = (Window)type.GetMethod("Settings",flags).Invoke(ui,null);
         ((ComboBox)offline.FindName("Provider")).SelectedIndex = 0;
+        if (((CheckBox)offline.FindName("NoCache")).IsChecked == true) return 29;
         ((TextBox)offline.FindName("Interval")).Text = "60";
         offline.ShowInTaskbar = false;
         offline.WindowStartupLocation = WindowStartupLocation.Manual;

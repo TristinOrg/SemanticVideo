@@ -120,7 +120,9 @@ def analyze(source, folder, config, session):
         artifact_uri_base=folder,
         ffprobe_executable=str(tools / "ffprobe.exe"),
         ffmpeg_executable=str(tools / "ffmpeg.exe"),
-        cache_path=folder.parent / ".semanticvideo.sqlite",
+        cache_path=None
+        if config.get("noCache")
+        else folder.parent / ".semanticvideo.sqlite",
         progress=progress,
     )
     if result.edit_plans:
@@ -151,6 +153,7 @@ def analyze(source, folder, config, session):
         else ""
     )
     run.parameters["backend"] = backend
+    run.parameters["cache_enabled"] = not config.get("noCache", False)
     (folder / "video.semantic.json").write_text(
         result.model_dump_json(exclude_none=True), encoding="utf8"
     )
@@ -181,7 +184,11 @@ def main():
                 analyze(
                     Path(job["source"]).resolve(strict=True),
                     Path(job["folder"]),
-                    {"provider": "bundled", "interval": job["interval"]},
+                    {
+                        "provider": "bundled",
+                        "interval": job["interval"],
+                        "noCache": job.get("noCache", False),
+                    },
                     session,
                 )
             except ProviderError as exc:

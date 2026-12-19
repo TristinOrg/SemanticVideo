@@ -60,6 +60,7 @@ public class Provider {
     public string model { get; set; }
     public string key { get; set; }
     public int limit { get; set; }
+    public bool noCache { get; set; }
     public bool speech { get; set; }
     public double interval { get; set; }
 }
@@ -303,7 +304,7 @@ partial class Desktop {
         j.Worker = process;
         try {
             string request = local ? decoder.Serialize(new {
-                source = j.Source, folder = j.Output, interval = j.Profile.interval
+                source = j.Source, folder = j.Output, interval = j.Profile.interval, noCache = j.Profile.noCache
             }) : decoder.Serialize(j.Profile);
             var bytes = Encoding.UTF8.GetBytes(request + "\n");
             process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
