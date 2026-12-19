@@ -100,10 +100,12 @@ def caption(cv, image, folder):
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ProviderError("本地推理失败。请检查增强包是否完整或改用快速检测") from exc
+        raise ProviderError(
+            "本地推理失败。请检查程序是否已完整解压及内存是否充足"
+        ) from exc
     finally:
         path.unlink(missing_ok=True)
     text = output.decode("utf8", errors="replace").rsplit("</think>", 1)[-1].strip()
     if not text or "<think>" in text:
-        raise ProviderError("本地模型未生成有效描述。可改用快速检测")
+        raise ProviderError("本地模型未生成有效描述。请检查画面或调整采样间隔后重试")
     return " ".join(text.split())[:500]
