@@ -31,6 +31,12 @@ dependencies = [
 openai = [
   "openai>=1.0",
 ]
+interchange = [
+    "opentimelineio>=0.18.1",
+]
+agent = [
+    "mcp>=1.9,<2",
+]
 
 [project.urls]
 Homepage = "https://github.com/TristinOrg/SemanticVideo"
