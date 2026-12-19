@@ -2,12 +2,19 @@ name: Windows Desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      package_release:
+        description: "Build and upload a Windows ZIP for an explicitly requested release"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.package_release == true
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
