@@ -111,3 +111,11 @@ def test_adjacent_supplements(valid_document_data: dict[str, Any]) -> None:
             ),
         )
     assert doc.capabilities[-1].covered_ranges[0].duration.seconds == 4
+
+    assert capability_gaps(doc, ("ocr",)) == ("ocr",)
+    assert (
+        capability_gaps(
+            doc, ("ocr",), time_range=doc.capabilities[-1].covered_ranges[0]
+        )
+        == ()
+    )

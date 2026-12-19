@@ -43,23 +43,46 @@ def capability_gaps(
 ) -> tuple[str, ...]:
     """Return fields whose declared capability coverage is insufficient."""
 
-    gaps: list[str] = []
-    for field in required_fields:
-        reports = [
-            report
-            for report in document.capabilities
-            if field == report.name or field in report.analyzed_fields
-        ]
-        if not reports or all(
-            report.status in {CapabilityStatus.OMITTED, CapabilityStatus.FAILED}
-            for report in reports
+    return tuple(
+        field
+        for field in required_fields
+        if missing_ranges(document, field, time_range)
+    )
+
+
+def missing_ranges(
+    document: SemanticVideoDocument, field: str, time_range: TimeRange | None = None
+) -> tuple[TimeRange, ...]:
+    requested = time_range or TimeRange(
+        start=exact(Fraction(0)), duration=document.media.duration
+    )
+    if requested.end_fraction > document.media.duration.fraction:
+        raise ValueError("requested range exceeds media duration")
+    spans = []
+    for report in document.capabilities:
+        if report.status not in _USABLE or (
+            field != report.name and field not in report.analyzed_fields
         ):
-            gaps.append(field)
             continue
-        if time_range is not None and not any(
-            _covers(report, time_range) for report in reports
-        ):
-            gaps.append(field)
+        if report.status == CapabilityStatus.COMPLETE and not report.covered_ranges:
+            return ()
+        spans.extend(report.covered_ranges)
+    cursor = requested.start_fraction
+    end = requested.end_fraction
+    gaps = []
+    for span in merge_ranges(tuple(spans)):
+        if cursor >= end:
+            break
+        if span.start_fraction > cursor:
+            gaps.append(
+                TimeRange(
+                    start=exact(cursor),
+                    duration=exact(min(end, span.start_fraction) - cursor),
+                )
+            )
+        cursor = max(cursor, span.end_fraction)
+    if cursor < end:
+        gaps.append(TimeRange(start=exact(cursor), duration=exact(end - cursor)))
     return tuple(gaps)
 
 
@@ -133,16 +156,6 @@ def apply_supplement(
             "capabilities": tuple(capabilities.values()),
             "analysis_runs": (*document.analysis_runs, run),
         }
-    )
-
-
-def _covers(report: CapabilityReport, requested: TimeRange) -> bool:
-    if report.status is CapabilityStatus.COMPLETE and not report.covered_ranges:
-        return True
-    return any(
-        covered.start_fraction <= requested.start_fraction
-        and requested.end_fraction <= covered.end_fraction
-        for covered in report.covered_ranges
     )
 
 
