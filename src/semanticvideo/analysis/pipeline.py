@@ -562,6 +562,13 @@ def analyze_video(
             confidence=item.description.confidence,
             evidence=description_evidence,
         )
+        role = item.description.editorial_role
+        if interval_seconds and not role:
+            role = {"远景": "establishing", "特写": "detail", "近景": "detail"}.get(
+                item.description.shot_type or ""
+            )
+            if not role and motion > 0.2 and item.description.actions:
+                role = "action"
         annotations.append(
             SceneAnnotation(
                 id=scene_id,
@@ -569,7 +576,7 @@ def analyze_video(
                 status=describer.status,
                 confidence=item.description.confidence,
                 provenance=(description_provenance, signal_provenance)
-                if direction
+                if direction or role != item.description.editorial_role
                 else (description_provenance,),
                 evidence=description_evidence,
                 value=SceneInfo(
@@ -582,7 +589,7 @@ def analyze_video(
                     location_hint=item.description.location_hint,
                     shot_type=item.description.shot_type,
                     camera_movement=item.description.camera_movement or direction,
-                    editorial_role=item.description.editorial_role,
+                    editorial_role=role,
                 ),
             )
         )
@@ -620,7 +627,7 @@ def analyze_video(
                         item.representative_times,
                         item.frame_signals.frame_quality,
                     ),
-                    editorial_role=item.description.editorial_role,
+                    editorial_role=role,
                     duplicate_group=duplicate_groups.get(item.shot_id),
                     reasons=(
                         f"exposure={item.frame_signals.exposure_score:.3f}",

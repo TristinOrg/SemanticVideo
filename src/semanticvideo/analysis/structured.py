@@ -25,7 +25,7 @@ PROMPT = (
     "ronment为具体环境。subjects为主要人物或物体。"
     "actions只写确定动作。objects为其他物品。各用短"
     "词数组。没有则[]。visible_text默认[]。只有看"
-    "清印刷字母或数字时才逐字抄写。禁止描述物体。shot_typ"
+    "清印刷文字时才逐字抄写。禁止描述物体。shot_typ"
     "e选远景、中景、近景或特写。"
 )
 
@@ -72,14 +72,20 @@ def parse_scene(text: str) -> ShotDescription:
     tags["visible_text"] = tuple(
         t
         for t in tags["visible_text"]
-        if t not in other and any(c.isascii() and c.isalnum() for c in t)
+        if t not in other
+        and len(t) > 1
+        and any(c.isalnum() for c in t)
+        and t not in {"无可见文字", "无可见文本"}
     )
+    hint = clean(data.get("location_hint"))
     return ShotDescription.model_validate(
         {
             "summary": clean(data.get("summary")) or "画面不清晰",
             **tags,
             "shot_type": clean(data.get("shot_type")) or None,
-            "location_hint": clean(data.get("location_hint")) or None,
+            "location_hint": hint
+            if hint and any(hint in t for t in tags["visible_text"])
+            else None,
             "editorial_role": clean(data.get("editorial_role")) or None,
         }
     )

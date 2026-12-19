@@ -63,7 +63,15 @@ def enrich(
                 concepts[key] = Entity(
                     id=f"concept.{len(concepts) + 1:04d}",
                     label=label,
-                    type=EntityType.OBJECT,
+                    type=(
+                        EntityType.PERSON
+                        if label.endswith(
+                            ("行人", "男人", "女人", "男孩", "女孩", "person")
+                        )
+                        else EntityType.VEHICLE
+                        if label.endswith(("车", "飞机", "car", "bus", "bicycle"))
+                        else EntityType.OBJECT
+                    ),
                     notes="Label cluster only. Physical identity unverified.",
                 )
             entity = concepts[key]

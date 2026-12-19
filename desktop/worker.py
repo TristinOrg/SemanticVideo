@@ -27,7 +27,7 @@ def send(**data):
 
 class DesktopDescriber:
     name = "semanticvideo-vision"
-    version = "2"
+    version = "3"
     status = AnnotationStatus.MACHINE_GENERATED
     frame_only = True
 
