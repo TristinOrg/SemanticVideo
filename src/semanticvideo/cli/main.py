@@ -103,6 +103,9 @@ def build_parser() -> argparse.ArgumentParser:
     analyze_parser.add_argument("--request-cost", type=_positive_float, default=0.0)
     analyze_parser.add_argument("--budget", type=_non_negative_float)
     analyze_parser.add_argument("--rpm", type=_positive_float)
+    analyze_parser.add_argument(
+        "--batch-frames", action="store_true", help="Decode each shot in one pass."
+    )
     analyze_parser.add_argument("input", type=Path, help="Input video file.")
     analyze_parser.add_argument(
         "-o",
@@ -478,6 +481,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 imported_location=(
                     agent_response.location if agent_response is not None else None
                 ),
+                batch_frames=args.batch_frames,
                 dynamic_frames=args.dynamic_frames,
                 adaptive_frames=args.adaptive_frames,
                 maximum_frame_interval_seconds=args.maximum_frame_interval,

@@ -164,3 +164,17 @@ def test_inspect_synthetic_video(
     assert main(["analyze", str(output), "--agent-response", str(response)]) == 0
     next((bundle / "frames").glob("*.jpg")).write_bytes(b"stale")
     assert main(["analyze", str(output), "--agent-response", str(response)]) == 1
+
+    for _ in range(2):
+        assert (
+            main(
+                [
+                    "analyze",
+                    str(silent),
+                    "--batch-frames",
+                    "--cache",
+                    str(tmp_path / "frames.db"),
+                ]
+            )
+            == 0
+        )

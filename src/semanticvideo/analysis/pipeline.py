@@ -27,6 +27,7 @@ from semanticvideo.analysis.shots import (
     build_shot_ranges,
     change_samples,
     detect_shot_boundaries,
+    extract_batch,
     extract_frame,
     representative_times,
 )
@@ -99,6 +100,7 @@ def analyze_video(
     transcriber: Transcriber | None = None,
     transcript: TranscriptResult | None = None,
     imported_location: LocationInfo | None = None,
+    batch_frames: bool = False,
     dynamic_frames: bool = False,
     adaptive_frames: bool = False,
     maximum_frame_interval_seconds: float = 8.0,
@@ -234,11 +236,39 @@ def analyze_video(
             )
             return b64encode(target.read_bytes())
 
+        def batch(times: tuple[RationalTime, ...]) -> tuple[bytes, ...]:
+            from base64 import b64encode
+
+            with tempfile.TemporaryDirectory(dir=temporary_directory) as folder:
+                targets = tuple(Path(folder) / f"{i}.jpg" for i in range(len(times)))
+                extract_batch(
+                    media_path,
+                    times,
+                    targets,
+                    executable=ffmpeg_executable,
+                    timeout_seconds=timeout_seconds,
+                )
+                return tuple(b64encode(p.read_bytes()) for p in targets)
+
         pending = []
         for index, time_range in enumerate(ranges, start=1):
             shot_id = f"shot.{index:04d}"
             timestamps = layout[shot_id][1]
             frames: list[Path] = []
+            batch_data = ()
+            if batch_frames and not prepared:
+                from functools import partial
+
+                batch_data = (
+                    checkpoints.stage(
+                        "frame-batch",
+                        [ffmpeg_executable, [t.model_dump() for t in timestamps]],
+                        TypeAdapter(tuple[bytes, ...]),
+                        partial(batch, timestamps),
+                    )
+                    if checkpoints
+                    else batch(timestamps)
+                )
             for frame_index, timestamp in enumerate(timestamps, start=1):
                 frame = frame_directory / f"{shot_id}.{frame_index:02d}.jpg"
                 if prepared:
@@ -249,6 +279,12 @@ def analyze_video(
                         frame = original
                     elif original.resolve() != frame.resolve():
                         copyfile(original, frame)
+                elif batch_data:
+                    from base64 import b64decode
+
+                    frame.write_bytes(
+                        b64decode(batch_data[frame_index - 1], validate=True)
+                    )
                 elif checkpoints:
                     from base64 import b64decode
                     from functools import partial
@@ -677,6 +713,7 @@ def analyze_video(
             "scene_threshold": scene_threshold,
             "minimum_shot_duration": minimum_shot_duration,
             "frames_per_shot": frames_per_shot,
+            "batch_frames": batch_frames,
             "dynamic_frames": dynamic_frames,
             "adaptive_frames": adaptive_frames,
             "maximum_frame_interval_seconds": maximum_frame_interval_seconds,
