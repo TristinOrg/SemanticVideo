@@ -97,3 +97,20 @@ for a single model load, matching timestamps, preview bytes and nonempty caption
 ```powershell
 python benchmarks/desktop_session.py C:\New\runtime media\bottle-detection.mp4 build\timing --baseline C:\Old\runtime
 ```
+
+## v0.5.0 Windows release check
+
+Intel clips from the revision above, Windows x64, RTX 4070 Laptop GPU, bundled Qwen3.5-0.8B Q4_K_M. One new worker per source, then a second request in that worker. Wall time includes startup, decoding, inference, JSON, Studio and timeline export. The second pass reused every cached observation. These are individual measurements under variable desktop load, including concurrent packaging, not averages or a hardware speed guarantee.
+
+| Source | Duration | Interval | Frames | Cold | Cached | Label groups | Highlights | Edit clips |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bottle-detection | 39.85 s | 2 s | 20 | 32.86 s | 0.76 s | 7 | 4 | 9 |
+| car-detection | 30.16 s | 5 s | 6 | 16.02 s | 0.23 s | 7 | 2 | 4 |
+| person-bicycle-car-detection | 53.92 s | 10 s | 6 | 22.21 s | 0.23 s | 7 | 2 | 4 |
+
+Run `python benchmarks/desktop_session.py <runtime> <video.mp4> <new-directory> --interval 2` for a full GPU-auto and forced-CPU comparison. The table uses only the auto pair from `measure`. All three loaded the model once. The repeat figures measure cache reuse, not fresh inference.
+
+- Validated the documents, recomputed each evidence digest and re-imported OTIO with matching clip counts. All 20 bottle windows had environment, subject and object labels. Fifteen had action labels. Field presence does not measure correctness.
+- At the same six-frame budget the parking clip yielded subjects in three windows versus one with fixed starts. The 45.9 s image shows a car and bicycle, both present in the subject list. The person is missed. Label groups do not establish physical identity.
+- Car footage at 16.5 s showed the silver and red cars described. OCR also returned an unsupported number and a generic plate label in two windows. Verify text and inferred motion against the source.
+- A separate six-second composite from bottle and car footage used an artificial TEST42 overlay, sine tone and SRT cue. The pipeline located the cut at 3.04 s, read both overlays, measured audio and imported the cue. FCPXML was skipped for the variable-rate composite. Remote transcription was tested with a loopback fixture only.
