@@ -370,6 +370,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     studio.add_argument("manifest", type=Path)
     studio.add_argument("-o", "--output", required=True, type=Path)
+    embed_parser = commands.add_parser(
+        "embed", help="Encode text and optional evidence locally."
+    )
+    embed_parser.add_argument("manifest", nargs="+", type=Path)
+    embed_parser.add_argument("--model", type=Path, required=True)
+    embed_parser.add_argument("--images", action="store_true")
+    embed_parser.add_argument("-o", "--output", type=Path, required=True)
+    similar = commands.add_parser("similar", help="Search a local hybrid index.")
+    similar.add_argument("index", type=Path)
+    similar.add_argument("query")
+    similar.add_argument("--model", type=Path, required=True)
+    similar.add_argument("--limit", type=_positive_int, default=20)
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -614,6 +626,47 @@ def main(argv: Sequence[str] | None = None) -> int:
             from semanticvideo.studio import export_studio
 
             export_studio(_read_document(args.manifest), args.output)
+            return 0
+        if args.command in {"embed", "similar"}:
+            from semanticvideo.retrieval import index_document
+            from semanticvideo.vectors import (
+                LocalEncoder,
+                embed,
+                embed_frames,
+                hybrid,
+                load,
+                save,
+            )
+
+            encoder = LocalEncoder(args.model)
+            if args.command == "similar":
+                ranked = hybrid(
+                    load(args.index),
+                    args.query,
+                    encoder.encode(args.query),
+                    encoder.name,
+                    args.limit,
+                )
+                print(
+                    json.dumps(
+                        [hit.model_dump(mode="json") for hit in ranked],
+                        ensure_ascii=False,
+                    )
+                )
+                return 0
+            vectors = []
+            for manifest in args.manifest:
+                item_doc = _read_document(manifest)
+                vectors.extend(
+                    embed(index_document(item_doc), encoder.name, encoder.encode)
+                )
+                if args.images:
+                    vectors.extend(
+                        embed_frames(
+                            item_doc, manifest.parent, encoder.name, encoder.encode
+                        )
+                    )
+            save(args.output, vectors)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

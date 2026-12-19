@@ -100,3 +100,27 @@ def hybrid(
         SearchHit(record=items[k], score=scores[k])
         for k in sorted(scores, key=lambda k: -scores[k])[:limit]
     ]
+
+
+class LocalEncoder:
+    """Use an explicitly installed model directory, with no network fallback."""
+
+    def __init__(self, path: Path):
+        from importlib import import_module
+
+        if not path.is_dir():
+            raise ValueError("expected a local encoder directory")
+        try:
+            factory = import_module("sentence_transformers").SentenceTransformer
+        except ImportError as exc:
+            raise ValueError("install sentence-transformers") from exc
+        self.encoder = factory(str(path.resolve()), local_files_only=True)
+        self.name = str(path.resolve())
+
+    def encode(self, value: str | Path) -> Sequence[float]:
+        from PIL import Image
+
+        if isinstance(value, Path):
+            with Image.open(value) as image:
+                return list(self.encoder.encode(image.convert("RGB")))
+        return list(self.encoder.encode(value))

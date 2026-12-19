@@ -92,3 +92,17 @@ def test_studio(tmp_path: Path) -> None:
     html = tmp_path / "studio.html"
     assert main(["studio", str(path), "-o", str(html)]) == 0
     assert "</script><script>alert" not in html.read_text(encoding="utf-8")
+
+
+def test_encoder_cli(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock, patch
+
+    stub = MagicMock()
+    stub.SentenceTransformer.return_value.encode.return_value = [0.1, 0.9]
+    index = tmp_path / "vectors"
+    with patch("importlib.import_module", return_value=stub):
+        assert (
+            main(["embed", str(example), "--model", str(tmp_path), "-o", str(index)])
+            == 0
+        )
+        assert main(["similar", str(index), "night", "--model", str(tmp_path)]) == 0
