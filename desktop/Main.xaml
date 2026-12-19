@@ -23,6 +23,12 @@
     </Setter.Value>
    </Setter>
   </Style>
+  <DataTemplate x:Key="JobItem">
+   <StackPanel Width="165">
+    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}"/>
+    <TextBlock Text="{Binding Status}" Foreground="#9DB9BE" FontSize="12" Margin="0,5,0,0"/>
+   </StackPanel>
+  </DataTemplate>
   <Style TargetType="ListBox">
    <Setter Property="Background" Value="Transparent"/>
    <Setter Property="BorderThickness" Value="0"/>
@@ -51,29 +57,38 @@
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,22">
    <Button Name="Pick" DockPanel.Dock="Right" Content="＋  添加视频" Background="#70E4BF" Foreground="#102726" FontWeight="Bold"/>
    <Button Name="SettingsButton" DockPanel.Dock="Right" Content="模型设置  ·  内置离线" Margin="0,0,10,0"/>
-   <Button Name="Folder" DockPanel.Dock="Right" Content="所有结果" Margin="0,0,10,0"/>
+   <Button Name="HistoryButton" DockPanel.Dock="Right" Content="历史记录" Margin="0,0,10,0"/>
    <Path Fill="#70E4BF" Data="M0,4 L10,4 10,31 0,31 Z M15,4 L36,17.5 15,31 Z" VerticalAlignment="Center"/>
    <TextBlock Text="SemanticVideo" FontSize="23" FontWeight="Bold" Margin="12,0" VerticalAlignment="Center"/>
   </DockPanel>
   <TextBlock Name="Foot" TextTrimming="CharacterEllipsis" DockPanel.Dock="Bottom" Margin="0,15,0,0" Foreground="#9EADBF" FontSize="12"
     Text="Qwen3.5-0.8B  ·  自动选择 GPU 或 CPU     /     识别可能有误，请结合原片核对。"/>
-  <Border Name="Side" DockPanel.Dock="Left" Width="213" Background="#181F28" Padding="12" Margin="0,0,16,0" CornerRadius="14" Visibility="Collapsed">
+  <Border Name="Side" DockPanel.Dock="Left" Width="230" Background="#181F28" Padding="12" Margin="0,0,16,0" CornerRadius="14" Visibility="Collapsed">
    <DockPanel>
-    <TextBlock Name="Total" DockPanel.Dock="Top" Foreground="#ABBDCC" Margin="7,6,0,12"/>
-    <ListBox Name="Jobs" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-     <ListBox.ItemTemplate>
-      <DataTemplate>
-       <StackPanel Width="148">
-        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}"/>
-        <TextBlock Text="{Binding Status}" Foreground="#9DB9BE" FontSize="12" Margin="0,5,0,0"/>
-       </StackPanel>
-      </DataTemplate>
-     </ListBox.ItemTemplate>
-    </ListBox>
+    <Button Name="Folder" Content="打开结果根目录" DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="8"/>
+    <Grid>
+     <DockPanel Name="QueueView">
+      <TextBlock Name="Total" DockPanel.Dock="Top" Foreground="#ABBDCC" Margin="7,6,0,12"/>
+      <ListBox Name="Jobs" ItemTemplate="{StaticResource JobItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+     </DockPanel>
+     <DockPanel Name="HistoryView" Visibility="Collapsed">
+      <DockPanel DockPanel.Dock="Top">
+       <Button Name="Refresh" Content="刷新" DockPanel.Dock="Right" Padding="10,5"/>
+       <TextBlock Text="历史记录" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Margin="6,0"/>
+      </DockPanel>
+      <TextBlock Text="搜索视频名、画面、字幕" DockPanel.Dock="Top" Foreground="#B2C2D3" FontSize="12" Margin="6,16,0,6"/>
+      <TextBox Name="Search" DockPanel.Dock="Top" Background="#101419" Foreground="White" CaretBrush="White"
+       Padding="7" BorderBrush="#476073" MaxLength="180" ToolTip="用空格分隔多个关键词，清空后显示全部片段"
+       AutomationProperties.Name="搜索历史记录"/>
+      <TextBlock Name="HistoryCount" DockPanel.Dock="Top" Foreground="#70E4BF" Margin="6,10" FontSize="12"/>
+      <ListBox Name="HistoryJobs" ItemTemplate="{StaticResource JobItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+     </DockPanel>
+    </Grid>
    </DockPanel>
   </Border>
   <Border Name="Panel" CornerRadius="16" Background="#181F28" BorderBrush="#334051" BorderThickness="1" Padding="20">
    <Grid>
+    <TextBlock Name="HistoryNotice" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Foreground="#B2C2D3" Visibility="Collapsed"/>
     <StackPanel Name="Intro" VerticalAlignment="Center" HorizontalAlignment="Center">
      <Border CornerRadius="22" Background="#203B38" Width="88" Height="88">
       <Path Stroke="#70E4BF" StrokeThickness="3" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -98,14 +113,19 @@
       <ListBox.ItemTemplate>
        <DataTemplate>
         <StackPanel>
-         <Image Width="106" Height="59" Source="{Binding File}" Stretch="Uniform" ToolTip="{Binding Caption}"/>
+         <Image Width="106" Height="59" Source="{Binding Thumbnail}" Stretch="Uniform" ToolTip="{Binding Caption}"/>
          <TextBlock Text="{Binding Stamp}" FontFamily="Consolas" Margin="0,5,0,0" FontSize="12"/>
         </StackPanel>
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
      <TextBlock Name="Caption" TextWrapping="Wrap" MaxHeight="75" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" DockPanel.Dock="Bottom" Margin="0,10" TextTrimming="CharacterEllipsis"/>
-     <Border Background="#0A0E12" CornerRadius="8"><Image Name="Preview" Stretch="Uniform"/></Border>
+     <Border Background="#0A0E12" CornerRadius="8">
+      <Grid>
+       <Image Name="Preview" Stretch="Uniform"/>
+       <TextBlock Name="MissingFrame" Text="该片段的预览图已丢失或无法读取" Foreground="#B2C2D3" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+      </Grid>
+     </Border>
     </DockPanel>
    </Grid>
   </Border>

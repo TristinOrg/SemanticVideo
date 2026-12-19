@@ -122,6 +122,7 @@ def compile_app(directory, smoke=False):
                 f"/resource:{UI / 'Main.xaml'},Main.xaml",
                 f"/resource:{UI / 'Settings.xaml'},Settings.xaml",
                 UI / "Desktop.cs",
+                UI / "History.cs",
                 UI / "Profiles.cs",
                 UI / "Settings.cs",
             ]
