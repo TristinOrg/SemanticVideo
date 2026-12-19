@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from fractions import Fraction
 from uuid import uuid4
 
 from pydantic import Field
@@ -13,6 +14,7 @@ from semanticvideo.schema import (
     AnnotationStatus,
     CapabilityReport,
     CapabilityStatus,
+    RationalTime,
     SemanticMoment,
     SemanticSummary,
     SemanticVideoDocument,
@@ -82,7 +84,31 @@ def apply_supplement(
     summaries = {item.id: item for item in document.summaries}
     summaries.update((item.id, item) for item in supplement.summaries)
     capabilities = {item.name: item for item in document.capabilities}
-    capabilities.update((item.name, item) for item in supplement.capabilities)
+    for item in supplement.capabilities:
+        old = capabilities.get(item.name)
+        if old is not None and old.status in _USABLE:
+            if item.status not in _USABLE:
+                continue
+            if set(old.analyzed_fields) != set(item.analyzed_fields):
+                raise ValueError(
+                    "use a distinct capability name for different field sets"
+                )
+            if any(
+                r.status == CapabilityStatus.COMPLETE and not r.covered_ranges
+                for r in (old, item)
+            ):
+                item = item.model_copy(
+                    update={"status": CapabilityStatus.COMPLETE, "covered_ranges": ()}
+                )
+            else:
+                item = item.model_copy(
+                    update={
+                        "covered_ranges": merge_ranges(
+                            old.covered_ranges + item.covered_ranges
+                        )
+                    }
+                )
+        capabilities[item.name] = item
 
     now = datetime.now(UTC)
     added_annotation_ids = tuple(
@@ -118,3 +144,26 @@ def _covers(report: CapabilityReport, requested: TimeRange) -> bool:
         and requested.end_fraction <= covered.end_fraction
         for covered in report.covered_ranges
     )
+
+
+_USABLE = {CapabilityStatus.COMPLETE, CapabilityStatus.PARTIAL}
+
+
+def exact(seconds: Fraction) -> RationalTime:
+    return RationalTime(value=seconds.numerator, rate=seconds.denominator)
+
+
+def merge_ranges(ranges: tuple[TimeRange, ...]) -> tuple[TimeRange, ...]:
+    merged: list[TimeRange] = []
+    for span in sorted(ranges, key=lambda r: r.start_fraction):
+        if merged and merged[-1].end_fraction >= span.start_fraction:
+            previous = merged.pop()
+            span = TimeRange(
+                start=previous.start,
+                duration=exact(
+                    max(previous.end_fraction, span.end_fraction)
+                    - previous.start_fraction
+                ),
+            )
+        merged.append(span)
+    return tuple(merged)

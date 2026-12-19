@@ -86,3 +86,28 @@ def test_repeated_runs_have_distinct_ids(valid_document_data: dict[str, Any]) ->
     for _ in range(10):
         doc = apply_supplement(doc, SemanticSupplement(capabilities=()))
     assert len(doc.analysis_runs) >= 10
+
+
+def test_adjacent_supplements(valid_document_data: dict[str, Any]) -> None:
+    doc = SemanticVideoDocument.model_validate(valid_document_data)
+    for start in (2, 0):
+        doc = apply_supplement(
+            doc,
+            SemanticSupplement.model_validate(
+                {
+                    "capabilities": [
+                        {
+                            "name": "ocr",
+                            "status": "partial",
+                            "covered_ranges": [
+                                {
+                                    "start": {"value": start, "rate": 1},
+                                    "duration": {"value": 2, "rate": 1},
+                                }
+                            ],
+                        }
+                    ]
+                }
+            ),
+        )
+    assert doc.capabilities[-1].covered_ranges[0].duration.seconds == 4
