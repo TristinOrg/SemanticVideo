@@ -35,11 +35,15 @@ def defaults(language: str = "eng") -> Registry:
                     "install tesserocr for SEMANTICVIDEO_TESSDATA"
                 ) from exc
             with (
-                engine.PyTessBaseAPI(path=directory, lang=language, psm=11) as api,
+                engine.PyTessBaseAPI(path=directory, lang=language, psm=3) as api,
                 Image.open(path) as image,
             ):
-                api.SetImage(image)
-                return str(api.GetUTF8Text()).strip()
+                api.SetImage(image.convert("L"))
+                text = str(api.GetUTF8Text()).strip()
+                if not text:
+                    api.SetPageSegMode(11)
+                    text = str(api.GetUTF8Text()).strip()
+                return text
         proc = subprocess.run(
             ["tesseract", str(path), "stdout", "-l", language],
             timeout=60,
