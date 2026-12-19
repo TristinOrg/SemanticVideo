@@ -5,7 +5,11 @@
 
 ## 离线中文描述
 
-唯一内置模型为 Qwen3.5-0.8B Q4_K_M，随包提供视觉投影组件和 CPU 版 llama.cpp。首次启动不需要下载。旧版的本地模式会自动切换到 Qwen，已有外部服务配置仍可使用。
+唯一内置模型为 Qwen3.5-0.8B Q4_K_M，随包提供视觉投影组件和 Vulkan、CPU 两套 llama.cpp 运行库。首次启动不需要下载。旧版的本地模式会自动切换到 Qwen，已有外部服务配置仍可使用。
+
+第一次分析时自动选择显卡。优先使用有足够空闲显存的 Vulkan 独立显卡，再尝试可用的集成显卡。没有合适的显卡或驱动、显卡初始化或推理失败时，自动用 CPU 运行。结果摘要会显示使用的设备。
+
+同一个窗口连续分析视频时复用模型。首次启动可能需要编译显卡着色器。模型会占用内存或显存，关闭窗口或取消正在分析的本地任务即可释放。内置推理程序只监听本机随机端口，每次启动生成临时访问密钥，无需联网。外部服务沿用单独的请求流程。
 
 打开「模型设置」，选择「离线中文描述」，输入 0.5 到 300 秒的采样间隔，点击「保存并使用」。默认每 2 秒采样一次，直至片尾。40 秒的视频按 1、2、5 秒间隔分别约有 40、20、8 条描述。间隔越短，推理耗时和结果占用的磁盘空间越多。实际时间点取决于视频帧率。修改设置只影响新任务，已有报告需要重新分析才能更新。
 
@@ -25,7 +29,7 @@ its FFmpeg video backend. See runtime/cv2/LICENSE*.txt, the
 The ZIP includes an [Unsloth GGUF quantization](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF)
 of [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) with its F16 vision projector,
 and the [llama.cpp b10831](https://github.com/ggml-org/llama.cpp/releases/tag/b10831)
-CPU runtime. See runtime/caption for bundled licenses and SOURCES.txt for hashes.
+Vulkan and CPU runtimes. See runtime/caption for bundled licenses and SOURCES.txt for hashes.
 
 ## 可选视觉服务
 

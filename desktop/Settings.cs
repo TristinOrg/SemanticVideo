@@ -58,7 +58,7 @@ partial class Desktop {
         Get<TextBlock>("Hint").Text = active == 0 ? "用 Qwen 在本机生成带时间点的中文画面描述。" :
             "将采样画面发送到 " + Current.url + "，生成带时间点的中文描述。";
         Get<TextBlock>("Foot").Text = Current.model + "   ·   采样间隔 " + Current.interval + " 秒" +
-            (active == 0 ? "   /   GPU 自动加速   ·   CPU 回退" : "   ·   最多 " + Current.limit + " 帧   /   " + Current.url);
+            (active == 0 ? "   /   自动选择 GPU 或 CPU" : "   ·   最多 " + Current.limit + " 帧   /   " + Current.url);
         if (Selected != null) Render();
     }
 

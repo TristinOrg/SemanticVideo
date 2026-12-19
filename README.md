@@ -16,7 +16,10 @@ From a successful run, download the desktop artifact while signed in to GitHub.
 Extract both ZIP layers. Keep `runtime` beside **SemanticVideo.exe**. Double-click
 the EXE and drop one or more local videos into the window. The Chinese-language
 desktop app includes Python, OpenCV's FFmpeg backend and Qwen3.5-0.8B Q4_K_M with its vision projector.
-It runs offline on a Windows x64 CPU and saves previews, JSON and Studio reports
+It runs offline on Windows x64, selecting a suitable Vulkan GPU automatically
+and falling back to CPU. The model stays loaded between videos in the same
+window. Closing the window or cancelling a running local job frees the model.
+The app saves previews, JSON and Studio reports
 under `%LOCALAPPDATA%\SemanticVideo\Results`. Use **模型设置** to switch to OpenAI Chat or Responses, Claude Messages, Gemini, Ollama, Azure or a compatible vision service for timestamped captions. Save named profiles with Windows user encryption, fetch model IDs and test a synthetic image before using your footage. Each batch requires confirmation before sharing sampled JPEGs. Offline captions use one frame every two seconds through the end of the video.
 Set the interval to 0.5–300 seconds under **模型设置**. External profiles
 default to five seconds and keep a separate request cap.
