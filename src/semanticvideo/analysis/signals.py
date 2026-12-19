@@ -280,3 +280,16 @@ def best_range(
     a = middle(left) if left else shot.start_fraction
     b = middle(right) if right < len(times) else shot.end_fraction
     return TimeRange(start=_time(a), duration=_time(b - a))
+
+
+def sound_events(levels: AudioLevels, previous: AudioLevels | None) -> tuple[str, ...]:
+    events = []
+    if levels.is_silence:
+        events.append("near silence")
+    if levels.peak_dbfs >= -0.1:
+        events.append("near full scale")
+    if not levels.is_silence and levels.peak_dbfs - levels.mean_dbfs >= 20:
+        events.append("high crest factor")
+    if previous and levels.mean_dbfs - previous.mean_dbfs >= 12:
+        events.append("level rise")
+    return tuple(events)

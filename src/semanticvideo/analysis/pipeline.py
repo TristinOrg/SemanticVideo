@@ -35,6 +35,7 @@ from semanticvideo.analysis.signals import (
     best_range,
     location_from_metadata,
     measure_audio_levels,
+    sound_events,
 )
 from semanticvideo.analysis.summaries import _moments, _speech_annotations, _summaries
 from semanticvideo.analysis.transcription import (
@@ -428,6 +429,9 @@ def analyze_video(
                             "Silent or near-silent audio"
                             if levels.is_silence
                             else "Audio present; semantic class requires a provider"
+                        ),
+                        sound_events=sound_events(
+                            levels, audio_levels.get(f"shot.{item.index - 1:04d}")
                         ),
                         mean_volume_dbfs=levels.mean_dbfs,
                         peak_volume_dbfs=levels.peak_dbfs,
