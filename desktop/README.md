@@ -3,6 +3,14 @@
 完整解压到本地文件夹，双击 SemanticVideo.exe，将本地视频拖入窗口。请保留旁边的 runtime 目录。
 适用于 Windows 10/11 x64 和 .NET Framework 4.8。无需额外安装 Python、FFmpeg 或下载模型。
 
+## 两种离线模式
+
+增强包（SemanticVideo-Qwen）内置 Qwen3.5-0.8B Q4_K_M 和 CPU 版 llama.cpp，无需外部服务、显卡或额外下载。新用户默认得到中文画面描述。已有用户保留上次选择，可在「模型设置」选「离线中文描述 · Qwen3.5」。切换回小包时缺少的内置模型会回退到快速检测。
+
+中文描述每段最多采样 4 帧，约每 5 秒一帧，长视频拉大间隔。每个采样画面最长边 256 像素，单独推理。短暂事件可能漏掉，数量、动作、颜色也可能判断错误。不会处理音频或总结连续剧情。小包不包含 Qwen。
+
+## 快速检测
+
 点击缩略图查看检测框和时间点。「出现帧数」统计有该目标的采样帧数，不代表对象数量。
 默认约每秒采样一次，使用 MobileNet-SSD VOC 识别 20 类目标，可能漏掉短暂出现或较小的对象。
 长视频仅展示部分预览。所有检测记录保存在 video.semantic.json。内置离线模式不含语音转写或生成式描述。
@@ -19,9 +27,14 @@ its FFmpeg video backend. See runtime/cv2/LICENSE*.txt, the
 [wheel build sources](https://github.com/opencv/opencv-python) and
 [OpenCV third-party sources](https://github.com/opencv/opencv_3rdparty).
 
+The enhanced ZIP includes an [Unsloth GGUF quantization](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF)
+of [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) with its F16 vision projector,
+and the [llama.cpp b10831](https://github.com/ggml-org/llama.cpp/releases/tag/b10831)
+CPU runtime. See runtime/caption for bundled licenses and SOURCES.txt for hashes.
+
 ## 可选视觉服务
 
-打开「模型设置」选择服务。默认使用内置离线模型。其他模式在本机解码和缩放画面，跳过 MobileNet-SSD，请求逐帧中文描述，实际语言和质量取决于模型。需要支持图片输入的模型。
+打开「模型设置」选择服务。网络服务模式在本机解码和缩放画面，跳过 MobileNet-SSD，请求逐帧中文描述，实际语言和质量取决于模型。需要支持图片输入的模型。
 
 | 服务 | 基础地址 | 说明 |
 | --- | --- | --- |

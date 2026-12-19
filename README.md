@@ -26,6 +26,15 @@ To build on Windows with Python 3.12 and .NET Framework 4.8, run
 `--video C:\clips\sample.mp4` to exercise the packaged UI with real footage.
 The build writes `dist/SemanticVideo-Desktop-windows-x64.zip` after testing.
 
+### Optional offline Chinese captions
+
+Build with `python tools/desktop.py --captions` for the **Qwen Windows ZIP**.
+It includes Qwen3.5-0.8B Q4_K_M, a vision projector and llama.cpp for CPU inference.
+This adds about 738 MB of weights before compression. New installations default
+to Chinese captions for up to four sampled frames per clip. Existing installations
+keep their selected profile. Choose **离线中文描述** under **模型设置** to switch.
+Fast detection and external services remain available.
+
 ## Download v0.4.0
 
 [Windows x64 portable ZIP](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-0.4.0-windows-x64.zip) · [Standalone Studio HTML](https://github.com/TristinOrg/SemanticVideo/releases/download/v0.4.0/SemanticVideo-Studio.html) · [Python wheel and source](https://github.com/TristinOrg/SemanticVideo/releases/tag/v0.4.0) · [Real footage benchmarks](benchmarks/README.md)
