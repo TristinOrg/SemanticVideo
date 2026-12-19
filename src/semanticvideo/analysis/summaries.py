@@ -38,7 +38,7 @@ def _summaries(
         )
         for item in observations
     )
-    chapters = []
+    chapters: list[SemanticSummary] = []
     for offset in range(0, len(shot_summaries), 8):
         group = shot_summaries[offset : offset + 8]
         first = group[0].time_range

@@ -15,6 +15,7 @@ from pydantic import JsonValue
 from semanticvideo import __version__
 from semanticvideo.analysis.cache import ShotCache
 from semanticvideo.analysis.engine import Engine
+from semanticvideo.analysis.events import visual_changes
 from semanticvideo.analysis.relations import (
     _duplicate_groups,
     _infer_relations,
@@ -614,7 +615,14 @@ def analyze_video(
         analysis_runs=(run,),
         capabilities=capabilities,
         relations=relations,
-        moments=_moments(observations),
+        moments=_moments(observations)
+        + tuple(
+            e
+            for o in observations
+            for e in visual_changes(
+                o.shot_id, o.representative_times, o.frame_signals.hashes
+            )
+        ),
         summaries=_summaries(observations, media.duration),
         extensions=extensions,
     )

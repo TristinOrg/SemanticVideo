@@ -38,6 +38,7 @@ class FrameSignals:
     sharpness_score: float
     motion_score: float
     average_hash: int
+    hashes: tuple[int, ...] = ()
     frame_quality: tuple[float, ...] = ()
     clipped_fraction: float = 0
     exposure_drift: float = 0
@@ -99,6 +100,7 @@ def analyze_representative_frames(frames: tuple[Path, ...]) -> FrameSignals:
         exposure_score=exposure,
         sharpness_score=sharpness,
         motion_score=_unit(motion * 2),
+        hashes=tuple(hashes),
         frame_quality=tuple(
             0.45 * e + 0.55 * s
             for e, s in zip(exposure_scores, sharpness_scores, strict=True)

@@ -50,3 +50,12 @@ def test_best_range() -> None:
         TimeRange(start=t(0), duration=t(8)), (t(2), t(4), t(6)), (0.1, 0.9, 0.1)
     )
     assert result.start == t(3) and result.duration == t(2)
+
+
+def test_visual_changes() -> None:
+    from semanticvideo.analysis.events import visual_changes
+    from semanticvideo.schema import RationalTime
+
+    times = tuple(RationalTime(value=i, rate=1) for i in range(3))
+    events = visual_changes("s", times, (0, 0, 2**64 - 1))
+    assert len(events) == 1 and events[0].time_range.start == times[1]
