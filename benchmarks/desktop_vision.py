@@ -47,7 +47,7 @@ def benchmark(runtime, videos, output, port, model):
         manifest = json.loads(
             (directory / "video.semantic.json").read_text(encoding="utf8")
         )
-        annotations = manifest["annotations"]
+        annotations = [a for a in manifest["annotations"] if a["kind"] == "scene"]
         cards = data["cards"]
         if not 0 < len(cards) == len(annotations) <= config["limit"]:
             raise ValueError("unexpected sample count")

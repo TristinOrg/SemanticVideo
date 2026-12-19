@@ -34,7 +34,7 @@ def measure(runtime, video, output, mode, interval):
                 if mode == "baseline"
                 else [mode + "-first", mode + "-repeat"]
             ):
-                folder = output / run
+                folder = output / mode / run
                 config = {
                     "interval": interval,
                     "provider": "bundled",
@@ -58,7 +58,8 @@ def measure(runtime, video, output, mode, interval):
                     (folder / "video.semantic.json").read_text(encoding="utf8")
                 )
                 frames = []
-                for a, card in zip(doc["annotations"], item["cards"], strict=True):
+                scenes = [a for a in doc["annotations"] if a["kind"] == "scene"]
+                for a, card in zip(scenes, item["cards"], strict=True):
                     if (
                         not card["labels"].strip()
                         or card["labels"] != a["value"]["summary"]
@@ -75,6 +76,12 @@ def measure(runtime, video, output, mode, interval):
                     backend=item.get("backend", "CPU"),
                     seconds=round(elapsed, 2),
                     frames=len(frames),
+                    cache_hits=doc["analysis_runs"][0]["parameters"].get(
+                        "cache_hits", 0
+                    ),
+                    entities=len(doc.get("entities", [])),
+                    highlights=len(doc.get("moments", [])),
+                    clips=sum(len(p["clips"]) for p in doc.get("edit_plans", [])),
                     loads=item.get("loads", len(frames)),
                 )
                 print(row, flush=True)
