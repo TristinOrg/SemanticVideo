@@ -32,3 +32,22 @@ def relink(document: SemanticVideoDocument, source: Path) -> SemanticVideoDocume
             "media": document.media.model_copy(update={"uri": str(source.resolve())})
         }
     )
+
+
+def verify(document: SemanticVideoDocument, base: Path) -> list[str]:
+    problems = []
+    for key, path, digest in [
+        (
+            "media",
+            Path(document.media.uri),
+            document.media.checksum.value if document.media.checksum else None,
+        ),
+        *((a.id, base / a.uri, a.checksum) for a in document.artifacts),
+    ]:
+        if not path.is_file():
+            problems.append(f"{key} missing")
+        elif not digest:
+            problems.append(f"{key} unchecked")
+        elif fingerprint(path) != digest.lower():
+            problems.append(f"{key} changed")
+    return problems

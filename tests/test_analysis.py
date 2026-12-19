@@ -322,3 +322,25 @@ def test_pipeline_runs_configured_transcriber(
             transcriber=StubTranscriber(),
             transcript=TranscriptResult(language="en"),
         )
+
+
+def test_content_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from semanticvideo.storage import relink, verify
+
+    source = tmp_path / "a.mp4"
+    source.write_bytes(b"test")
+    configure_pipeline(monkeypatch, source)
+    doc = pipeline.analyze_video(
+        source,
+        describer=StubDescriber(),
+        include=("checksum",),
+        evidence_directory=tmp_path,
+    )
+    moved = source.rename(tmp_path / "moved.mp4")
+    doc = relink(doc, moved)
+    assert verify(doc, tmp_path) == []
+    Path(doc.artifacts[0].uri).write_bytes(b"stale")
+    assert verify(doc, tmp_path) == [doc.artifacts[0].id + " changed"]
+    moved.write_bytes(b"new")
+    with pytest.raises(ValueError):
+        relink(doc, moved)

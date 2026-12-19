@@ -291,6 +291,11 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("index", type=Path)
     search_parser.add_argument("query")
     search_parser.add_argument("--limit", type=_positive_int, default=20)
+    for action in ("verify", "relink"):
+        command = commands.add_parser(action)
+        command.add_argument("manifest", type=Path)
+        if action == "relink":
+            command.add_argument("source", type=Path)
     return parser
 
 
@@ -299,6 +304,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     args = build_parser().parse_args(argv)
     try:
+        if args.command in ("verify", "relink"):
+            from semanticvideo.storage import relink, verify
+
+            document = _read_document(args.manifest)
+            if args.command == "relink":
+                _write_document_atomic(relink(document, args.source), args.manifest)
+                return 0
+            problems = verify(document, args.manifest.parent)
+            print(json.dumps({"problems": problems}))
+            return int(bool(problems))
         if args.command == "inspect":
             media = inspect_media(
                 args.input,
