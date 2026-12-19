@@ -127,6 +127,7 @@ def compile_app(directory, smoke=False):
                 f"/out:{directory / 'SemanticVideo.exe'}",
                 f"/win32icon:{logo}",
                 f"/resource:{UI / 'Main.xaml'},Main.xaml",
+                f"/resource:{UI / 'Settings.xaml'},Settings.xaml",
                 UI / "Desktop.cs",
             ]
         )

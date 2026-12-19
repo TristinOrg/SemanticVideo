@@ -50,12 +50,12 @@
  <DockPanel Background="#101419" Margin="24">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,22">
    <Button Name="Pick" DockPanel.Dock="Right" Content="＋  添加视频" Background="#70E4BF" Foreground="#102726" FontWeight="Bold"/>
+   <Button Name="SettingsButton" DockPanel.Dock="Right" Content="模型设置  ·  内置离线" Margin="0,0,10,0"/>
    <Button Name="Folder" DockPanel.Dock="Right" Content="所有结果" Margin="0,0,10,0"/>
    <Path Fill="#70E4BF" Data="M0,4 L10,4 10,31 0,31 Z M15,4 L36,17.5 15,31 Z" VerticalAlignment="Center"/>
    <TextBlock Text="SemanticVideo" FontSize="23" FontWeight="Bold" Margin="12,0" VerticalAlignment="Center"/>
-   <TextBlock Text="●   本地离线   /   CPU" Foreground="#70E4BF" FontSize="12" VerticalAlignment="Center"/>
   </DockPanel>
-  <TextBlock DockPanel.Dock="Bottom" Margin="0,15,0,0" Foreground="#9EADBF" FontSize="12"
+  <TextBlock Name="Foot" TextTrimming="CharacterEllipsis" DockPanel.Dock="Bottom" Margin="0,15,0,0" Foreground="#9EADBF" FontSize="12"
     Text="MobileNet-SSD  ·  20 类目标  ·  约每秒采样一次     /     识别可能有误，请结合原片核对。"/>
   <Border Name="Side" DockPanel.Dock="Left" Width="213" Background="#181F28" Padding="12" Margin="0,0,16,0" CornerRadius="14" Visibility="Collapsed">
    <DockPanel>
@@ -104,7 +104,7 @@
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
-     <TextBlock Name="Caption" DockPanel.Dock="Bottom" Margin="0,10" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Name="Caption" TextWrapping="Wrap" MaxHeight="75" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" DockPanel.Dock="Bottom" Margin="0,10" TextTrimming="CharacterEllipsis"/>
      <Border Background="#0A0E12" CornerRadius="8"><Image Name="Preview" Stretch="Uniform"/></Border>
     </DockPanel>
    </Grid>

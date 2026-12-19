@@ -54,6 +54,17 @@ class Smoke {
         w.Left = -5000;
         w.WindowStartupLocation = WindowStartupLocation.Manual;
         w.Show();
+        var settings = (Window)type.GetMethod("Settings", flags).Invoke(ui,null);
+        var selector = (ComboBox)settings.FindName("Provider");
+        if (selector.SelectedIndex != 0) return 5;
+        selector.SelectedIndex = 1;
+        var url = (TextBox)settings.FindName("Url");
+        var key = (PasswordBox)settings.FindName("Key");
+        if (!url.IsReadOnly || url.Text != "https://api.openai.com/v1") return 6;
+        key.Password = "fixture";
+        selector.SelectedIndex = 3;
+        if (key.Password != "" || url.Text != "http://127.0.0.1:11434") return 7;
+        settings.Close();
         Snapshot(w,"start");
         w.Dispatcher.BeginInvoke(new Action(delegate {
             w.RaiseEvent(drop);
