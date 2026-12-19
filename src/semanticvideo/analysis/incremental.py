@@ -58,7 +58,7 @@ def missing_ranges(
     )
     if requested.end_fraction > document.media.duration.fraction:
         raise ValueError("requested range exceeds media duration")
-    spans = []
+    spans: list[TimeRange] = []
     for report in document.capabilities:
         if report.status not in _USABLE or (
             field != report.name and field not in report.analyzed_fields
