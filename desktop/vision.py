@@ -266,9 +266,16 @@ class SpeechEndpoint:
             "model": self.model,
             "response_format": "verbose_json",
         }.items():
-            body += f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+            body += (
+                f"--{boundary}\r\nContent-Disposition: form-data; "
+                f'name="{key}"\r\n\r\n{value}\r\n'
+            ).encode()
         body += (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n'.encode()
+            (
+                f"--{boundary}\r\nContent-Disposition: form-data; "
+                'name="file"; filename="audio.mp3"\r\n'
+                "Content-Type: audio/mpeg\r\n\r\n"
+            ).encode()
             + path.read_bytes()
             + f"\r\n--{boundary}--\r\n".encode()
         )

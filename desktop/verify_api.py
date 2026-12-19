@@ -26,7 +26,15 @@ def verify(runtime, clip, base):
             self.wfile.write(json.dumps(data).encode())
 
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            data = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/v1/audio/transcriptions":
+                assert b'filename="audio.mp3"' in data and b"whisper-1" in data
+                assert b"private-test" not in data
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"segments":[{"text":"hello","start":0,"end":1}]}')
+                return
+            body = json.loads(data)
             requests.append((self.path, self.headers.get("Authorization"), body))
             if body.get("model") == "reject":
                 self.send_error(401)
@@ -141,6 +149,24 @@ def verify(runtime, clip, base):
                     if action == "list"
                     else {"text": "测试画面"}
                 ), reply
+        audio = base / "private-test.mp3"
+        audio.write_bytes(b"fixture")
+        config.update(provider="compatible", url=address + "/v1")
+        subprocess.run(
+            [
+                runtime / "python.exe",
+                "-I",
+                "-B",
+                "-c",
+                "from vision import SpeechEndpoint;import sys,json,pathlib;"
+                "p=SpeechEndpoint(json.load(sys.stdin));"
+                "assert p.transcribe(pathlib.Path(sys.argv[1])).segments[0].text=='hello'",
+                audio,
+            ],
+            input=json.dumps(config).encode(),
+            check=True,
+            timeout=30,
+        )
         server.shutdown()
 
 
