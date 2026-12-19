@@ -47,3 +47,21 @@ A local MobileNet-SSD VOC run sampled 54 frames from the parking clip. Associati
 
 
 A local Moondream trial on the bottle clip repeated objects when given a contact sheet. The adapter now uses one center frame. Descriptions remain unverified. YAMNet returned Music on 25 overlapping windows of a 12-second test mix made from the traffic clip and a [music excerpt from librosa data](https://github.com/librosa/data/tree/main/audio). No source audio was redistributed. These adapter checks do not measure accuracy across the class vocabulary.
+
+## Desktop vision profiles
+
+The packaged desktop worker used llama.cpp build 10831 on loopback with a laptop RTX 4070. Each run requested the model list and sent a synthetic white image with a red disk before analyzing two Intel clips. Both models received identical JPEG bytes at the same six timestamps per clip. Each timing includes starting the embedded Python worker, decoding, model requests and local report export. Both rows use warmed-up runs. The first Qwen pass on the car clip took 41.01 s even after loading the model and testing the smaller synthetic image. SmolVLM returned English text despite a Chinese prompt. Qwen described the changing bottle count in Chinese but mistook empty asphalt for a night sky at 20.2 s. These are individual observations, with no accuracy score or cloud latency estimate.
+
+| Model and quantization | car-detection (30.16 s) | bottle-detection (39.85 s) |
+| --- | ---: | ---: |
+| [SmolVLM-500M-Instruct Q8_0](https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF) | 2.56 s | 1.38 s |
+| [Qwen2.5-VL-3B-Instruct Q4_K_M](https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF) | 3.02 s | 2.15 s |
+
+To reproduce, extract the desktop ZIP and start a local multimodal server with its corresponding Q8_0 projector. For example, run these commands in separate PowerShell terminals from the repository root. Supply a new output directory for each run.
+
+```powershell
+llama-server -m SmolVLM-500M-Instruct-Q8_0.gguf --mmproj mmproj-SmolVLM-500M-Instruct-Q8_0.gguf --alias SmolVLM-500M --host 127.0.0.1 --port 18435 -c 4096 -np 1 --no-webui
+python benchmarks/desktop_vision.py C:\SemanticVideo-Desktop\runtime media build\smol-results --model SmolVLM-500M
+```
+
+The runner checks for timestamped captions, thumbnail files and Studio reports, and records elapsed seconds in `measurements.json`. The response language and visual accuracy vary by model. Review the frames before relying on a caption.
