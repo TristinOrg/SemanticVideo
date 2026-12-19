@@ -103,3 +103,45 @@ def test_streamed_previews_match_buffered_decoding(clip: Path) -> None:
 
     assert scan_motion(clip, "ffmpeg", 20) == translations(raw(5))
     assert motion_scores(clip) == differences(raw(2), 64 * 36)
+
+
+@pytest.mark.integration
+def test_multiframe_evidence_preserves_shot_order(
+    clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fractions import Fraction
+
+    from semanticvideo.analysis import pipeline
+    from semanticvideo.providers.local import Offline
+    from semanticvideo.storage import fingerprint
+
+    class Middle(Offline):
+        center_only = True
+
+    def evidence_digest(path: Path) -> str:
+        assert path != clip, "reuse the source fingerprint from ShotCache"
+        return fingerprint(path)
+
+    monkeypatch.setattr(pipeline, "_sha256", evidence_digest)
+    monkeypatch.setattr(
+        pipeline,
+        "detect_shot_boundaries",
+        lambda *a, **kwargs: (Fraction(1), Fraction(2)),
+    )
+    document = pipeline.analyze_video(
+        clip,
+        describer=Middle(),
+        workers=2,
+        cache_path=tmp_path / "checkpoints.sqlite",
+        include={"checksum"},
+        evidence_directory=tmp_path / "images",
+    )
+    assert document.media.checksum and document.media.checksum.value == fingerprint(
+        clip
+    )
+    assert len(document.artifacts) == 9
+    scenes = [a for a in document.annotations if a.kind == "scene"]
+    for scene, artifact in zip(scenes, document.artifacts[1::3], strict=True):
+        assert scene.evidence[0].artifact_id == artifact.id
+        assert artifact.time_range
+        assert scene.evidence[0].value == artifact.time_range.start.model_dump()

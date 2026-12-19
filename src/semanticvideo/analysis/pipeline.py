@@ -155,8 +155,10 @@ def analyze_video(
         executable=ffprobe_executable,
         timeout_seconds=timeout_seconds,
     )
-    media = _select_media_fields(inspected, set(include))
     checkpoints = ShotCache(cache_path, media_path) if cache_path else None
+    media = _select_media_fields(
+        inspected, set(include), checkpoints.source if checkpoints else None
+    )
 
     def detect(threshold: float) -> tuple[Fraction, ...]:
         def run() -> tuple[Fraction, ...]:
@@ -539,6 +541,8 @@ def analyze_video(
                 message=str(error),
             )
 
+    # The extraction loop and observation queue both preserve the layout order.
+    artifact_offset = 0
     for item in observations:
         motion, stability, direction = movement(motion_data, item.time_range)
         scene_id = f"annotation.scene.{item.index:04d}"
@@ -547,11 +551,9 @@ def analyze_video(
             {"value": timestamp.value, "rate": timestamp.rate}
             for timestamp in item.representative_times
         ]
-        frame_artifacts = tuple(
-            artifact
-            for artifact in artifacts
-            if artifact.metadata.get("shot_id") == item.shot_id
-        )
+        end = artifact_offset + len(timestamp_value)
+        frame_artifacts = artifacts[artifact_offset:end]
+        artifact_offset = end
         if getattr(describer, "center_only", False):
             center = len(timestamp_value) // 2
             timestamp_value = timestamp_value[center : center + 1]
@@ -908,7 +910,9 @@ def analyze_video(
     from semanticvideo.analysis.observations import enrich
 
     entities, highlights, coverage = (
-        enrich(annotations, segments) if interval_seconds is not None else ((), (), ())
+        enrich(annotations, segments, [obs.description for obs in observations])
+        if interval_seconds is not None
+        else ((), (), ())
     )
     capabilities = (*capabilities, *coverage)
     completed_at = datetime.now(UTC)
@@ -990,9 +994,11 @@ def _automated_provenance(
     )
 
 
-def _select_media_fields(media: MediaInfo, include: set[str]) -> MediaInfo:
+def _select_media_fields(
+    media: MediaInfo, include: set[str], source_digest: str | None = None
+) -> MediaInfo:
     if "checksum" in include:
-        checksum = Checksum(value=_sha256(Path(media.uri)))
+        checksum = Checksum(value=source_digest or _sha256(Path(media.uri)))
         media = media.model_copy(update={"id": f"asset.{checksum.value}"})
     else:
         checksum = None
