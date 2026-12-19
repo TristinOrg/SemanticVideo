@@ -11,19 +11,12 @@ from semanticvideo.schema import SemanticVideoDocument
 def ask(
     doc: SemanticVideoDocument, question: str, limit: int = 5
 ) -> dict[str, JsonValue]:
-    terms = re.sub(
-        r"\b(?:when|where|what|show|me|is|the|in|video|does|appear|find|are|there)\b"
-        r"|视频里|什么时候|几秒|有没有|出现|哪里|在哪|请找出|[\uff1f?]",
-        " ",
-        question,
-        flags=re.I,
-    ).strip()
     rows = [
         r
         for r in index_document(doc)
         if r.kind not in {"summary:video", "summary:chapter", "annotation:editorial"}
     ]
-    hits = search(rows, terms, limit=limit)
+    hits = search(rows, question, limit=limit)
     evidence: list[JsonValue] = []
     for h in hits:
         r = h.record
@@ -32,6 +25,9 @@ def ask(
         evidence.append(
             {
                 "source": r.source_id,
+                "document": r.document_id,
+                "artifacts": list(r.artifact_ids),
+                "frame_seconds": r.evidence_time.seconds if r.evidence_time else None,
                 "start": r.time_range.start.seconds,
                 "duration": r.time_range.duration.seconds,
                 "quote": r.text,

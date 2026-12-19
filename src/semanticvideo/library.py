@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 
+from semanticvideo.filters import parse_query
 from semanticvideo.retrieval import SearchRecord, _terms, index_document
 from semanticvideo.schema import SemanticVideoDocument
 
@@ -70,8 +71,11 @@ class Library:
 
     def candidates(self, query: str) -> Iterator[SearchRecord]:
         # A match on any query term or substring must contain its first n-gram.
-        keys = {token[:3] for token in _terms(query)}
+        parsed = parse_query(query)
+        keys = {token[:3] for token in _terms(parsed.text)}
         if not keys:
+            if parsed.filters:
+                yield from self.records()
             return
         if len(keys) > 500:
             yield from self.records()
@@ -124,10 +128,13 @@ def tracks(documents: list[SemanticVideoDocument]) -> dict[str, list[SearchRecor
     )
 
     result: dict[str, list[SearchRecord]] = {}
+    from semanticvideo.lifecycle import stale_ids
+
     for doc in documents:
+        stale = stale_ids(doc)
         labels = {e.id: e.label for e in doc.entities}
         for a in doc.annotations:
-            if a.status == "rejected":
+            if a.status == "rejected" or a.id in stale:
                 continue
             ids: tuple[str | None, ...] = ()
             if isinstance(a, SubjectAnnotation | LocationAnnotation):

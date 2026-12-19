@@ -9,7 +9,9 @@ from pathlib import Path
 
 from pydantic import Field
 
-from semanticvideo.schema import SemanticVideoDocument, TimeRange
+from semanticvideo.filters import parse_query
+from semanticvideo.lifecycle import stale_ids
+from semanticvideo.schema import RationalTime, SemanticVideoDocument, TimeRange
 from semanticvideo.schema._base import SemanticModel
 from semanticvideo.storage import atomic_text
 
@@ -26,6 +28,9 @@ class SearchRecord(SemanticModel):
     text: str = Field(min_length=1)
     time_range: TimeRange | None = None
     terms: tuple[str, ...] = ()
+    fields: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    artifact_ids: tuple[str, ...] = ()
+    evidence_time: RationalTime | None = None
 
 
 class SearchHit(SemanticModel):
@@ -37,7 +42,11 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
     """Derive searchable rows without changing the portable source manifest."""
 
     rows: list[SearchRecord] = []
+    stale = stale_ids(document)
+    artifacts = {a.id: a.time_range.start for a in document.artifacts if a.time_range}
     for summary in document.summaries:
+        if summary.id in stale:
+            continue
         rows.append(
             _record(
                 document,
@@ -45,9 +54,12 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
                 f"summary:{summary.level}",
                 summary.text,
                 summary.time_range,
+                {"summary": (summary.text,)},
             )
         )
     for moment in document.moments:
+        if moment.id in stale:
+            continue
         text = " ".join(
             dict.fromkeys(
                 (
@@ -59,9 +71,24 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
                 )
             )
         )
-        rows.append(_record(document, moment.id, "moment", text, moment.time_range))
+        rows.append(
+            _record(
+                document,
+                moment.id,
+                "moment",
+                text,
+                moment.time_range,
+                {
+                    "subjects": moment.subjects,
+                    "actions": moment.actions,
+                    "objects": moment.objects,
+                    "visible_text": moment.visible_text,
+                    "summary": (moment.summary,),
+                },
+            )
+        )
     for annotation in document.annotations:
-        if annotation.status == "rejected":
+        if annotation.status == "rejected" or annotation.id in stale:
             continue
         value = (
             annotation.value
@@ -79,7 +106,20 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
                 )
             )
         )
-        if text:
+        fields = {
+            key: tuple(_strings(item))
+            for key, item in value.items()
+            if not key.endswith(("_id", "_ids"))
+        }
+        fields["status"] = (annotation.status.value,)
+        fields["tag"] = annotation.tags
+        if "description" in fields:
+            fields.setdefault("summary", fields["description"])
+        if annotation.kind == "subject":
+            fields["subjects"] = fields.get("label", ())
+        ids = tuple(e.artifact_id for e in annotation.evidence if e.artifact_id)
+        if text or annotation.tags:
+            text = " ".join((text, *annotation.tags)).strip()
             rows.append(
                 _record(
                     document,
@@ -87,6 +127,9 @@ def index_document(document: SemanticVideoDocument) -> tuple[SearchRecord, ...]:
                     f"annotation:{annotation.kind}",
                     text,
                     annotation.time_range,
+                    fields,
+                    ids,
+                    next((artifacts[k] for k in ids if k in artifacts), None),
                 )
             )
     return tuple(rows)
@@ -122,12 +165,21 @@ def search(
 
     if limit <= 0:
         raise ValueError("search limit must be greater than zero")
-    query_terms = set(_terms(query))
-    if not query_terms:
+    criteria = parse_query(query)
+    query_terms = set(_terms(criteria.text))
+    if not query_terms and not criteria.filters:
         return ()
-    normalized_query = unicodedata.normalize("NFKC", query).casefold().strip()
+    normalized_query = criteria.text
     hits: list[SearchHit] = []
     for record in records:
+        if not criteria.accepts(
+            record.kind,
+            record.source_id,
+            record.media_uri,
+            record.time_range,
+            record.fields,
+        ):
+            continue
         phrase = (
             normalized_query in unicodedata.normalize("NFKC", record.text).casefold()
         )
@@ -137,7 +189,14 @@ def search(
         score = 1.0 if phrase else 0.85 * len(overlap) / len(query_terms)
         hits.append(SearchHit(record=record, score=score))
     return tuple(
-        sorted(hits, key=lambda item: (-item.score, item.record.source_id))[:limit]
+        sorted(
+            hits,
+            key=lambda item: (
+                -item.score,
+                item.record.document_id,
+                item.record.source_id,
+            ),
+        )[:limit]
     )
 
 
@@ -154,6 +213,9 @@ def _record(
     kind: str,
     text: str,
     time_range: TimeRange,
+    fields: dict[str, tuple[str, ...]],
+    artifact_ids: tuple[str, ...] = (),
+    evidence_time: RationalTime | None = None,
 ) -> SearchRecord:
     cleaned = " ".join(text.split())
     return SearchRecord(
@@ -164,6 +226,9 @@ def _record(
         text=cleaned,
         time_range=time_range,
         terms=_terms(cleaned),
+        fields=fields,
+        artifact_ids=artifact_ids,
+        evidence_time=evidence_time,
     )
 
 

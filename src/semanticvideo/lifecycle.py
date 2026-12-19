@@ -71,3 +71,50 @@ def review(
             data["generated_at"] = now.isoformat()
             return SemanticVideoDocument.model_validate(data)
     raise ValueError("unknown annotation")
+
+
+def stale_ids(doc: SemanticVideoDocument) -> set[str]:
+    """Hide machine derivatives of rejected or corrected facts until recomputed."""
+    from semanticvideo.schema import SceneAnnotation
+
+    history = doc.extensions.get("org.semanticvideo.reviews")
+    changed = set()
+    if isinstance(history, list):
+        undone = {
+            r.get("undo")
+            for r in history
+            if isinstance(r, dict) and isinstance(r.get("undo"), int)
+        }
+        changed = {
+            r["id"]
+            for i, r in enumerate(history)
+            if i not in undone
+            and isinstance(r, dict)
+            and isinstance(r.get("id"), str)
+            and "before" in r
+        }
+    rejected = {a.id for a in doc.annotations if a.status == "rejected"}
+    changed.update(rejected)
+    if not changed:
+        return set()
+    dirty = {
+        a.time_range.start_fraction
+        for a in doc.annotations
+        if a.id in changed and isinstance(a, SceneAnnotation)
+    }
+    stale = {
+        a.id
+        for a in doc.annotations
+        if a.id.startswith("mention.")
+        and a.status == "machine_generated"
+        and a.time_range.start_fraction in dirty
+    }
+    stale.update(m.id for m in doc.moments if changed.intersection(m.annotation_ids))
+    from bisect import bisect_left
+
+    starts = sorted(dirty)
+    for summary in doc.summaries:
+        i = bisect_left(starts, summary.time_range.start_fraction)
+        if i < len(starts) and starts[i] < summary.time_range.end_fraction:
+            stale.add(summary.id)
+    return stale
