@@ -19,7 +19,8 @@ class ShotCache:
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(path)) as db:
             db.execute(
-                "CREATE TABLE IF NOT EXISTS shots (key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+                "CREATE TABLE IF NOT EXISTS shots "
+                "(key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
             )
 
     def key(

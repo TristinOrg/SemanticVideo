@@ -545,7 +545,7 @@ def analyze_video(
             required=True,
             provider=describer.provider or describer.name,
             analyzed_fields=("summary",),
-            message="Summaries describe sampled frames only. Missing events and text remain unknown.",
+            message="Sampled frames only. Unseen events remain unknown.",
             covered_ranges=tuple(
                 TimeRange(
                     start=t, duration=RationalTime(value=1, rate=t.rate * 1000000)

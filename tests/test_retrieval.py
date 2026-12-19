@@ -63,3 +63,14 @@ def test_search_validates_limit() -> None:
         assert "greater than zero" in str(error)
     else:
         raise AssertionError("expected invalid limit")
+
+
+def test_multilingual_phrases() -> None:
+    doc = document()
+    moment = doc.moments[0].model_copy(
+        update={"summary": "夜晚的东京塔 東京タワー ＴＯＫＹＯ"}  # noqa: RUF001
+    )
+    records = index_document(doc.model_copy(update={"moments": (moment,)}))
+    for query in ("东京塔", "塔", "東京", "tokyo"):
+        assert search(records, query)[0].score == 1
+    assert not search(records, "北京")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -110,15 +111,16 @@ def search(
     query_terms = set(_terms(query))
     if not query_terms:
         return ()
-    normalized_query = " ".join(_terms(query))
+    normalized_query = unicodedata.normalize("NFKC", query).casefold().strip()
     hits: list[SearchHit] = []
     for record in records:
+        phrase = (
+            normalized_query in unicodedata.normalize("NFKC", record.text).casefold()
+        )
         overlap = query_terms & set(record.terms)
-        if not overlap:
+        if not overlap and not phrase:
             continue
-        score = len(overlap) / len(query_terms)
-        if normalized_query and normalized_query in " ".join(record.terms):
-            score = min(1.0, score + 0.15)
+        score = 1.0 if phrase else 0.85 * len(overlap) / len(query_terms)
         hits.append(SearchHit(record=record, score=score))
     return tuple(
         sorted(hits, key=lambda item: (-item.score, item.record.source_id))[:limit]
@@ -152,7 +154,16 @@ def _record(
 
 
 def _terms(value: str) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(match.casefold() for match in _TERMS.findall(value)))
+    tokens: list[str] = []
+    for term in _TERMS.findall(unicodedata.normalize("NFKC", value).casefold()):
+        for run in re.findall(
+            r"[\u3400-\u9fff\u3040-\u30ff]+|[^\u3400-\u9fff\u3040-\u30ff]+", term
+        ):
+            if "\u3040" <= run[0] <= "\u9fff" and len(run) > 1:
+                tokens.extend(run[i : i + 2] for i in range(len(run) - 1))
+            else:
+                tokens.append(run)
+    return tuple(dict.fromkeys(tokens))
 
 
 def _strings(value: object) -> Iterable[str]:
