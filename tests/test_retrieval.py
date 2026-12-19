@@ -74,3 +74,17 @@ def test_multilingual_phrases() -> None:
     for query in ("东京塔", "塔", "東京", "tokyo"):
         assert search(records, query)[0].score == 1
     assert not search(records, "北京")
+
+
+def test_library(tmp_path: Path) -> None:
+    from semanticvideo.cli.main import main
+    from semanticvideo.library import Library
+
+    manifest = tmp_path / "clip.semantic.json"
+    manifest.write_bytes(document().model_dump_json().encode())
+    db = tmp_path / "library.db"
+    assert main(["library", str(db), str(tmp_path)]) == 0
+    assert main(["search", str(db), "Tokyo"]) == 0
+    catalog = Library(db)
+    assert catalog.ingest(manifest) == 1
+    assert len(list(catalog.records())) == 1

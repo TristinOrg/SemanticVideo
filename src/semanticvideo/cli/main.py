@@ -305,6 +305,11 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("index", type=Path)
     search_parser.add_argument("query")
     search_parser.add_argument("--limit", type=_positive_int, default=20)
+    catalog = commands.add_parser(
+        "library", help="Update a SQLite catalog from files or folders."
+    )
+    catalog.add_argument("database", type=Path)
+    catalog.add_argument("inputs", type=Path, nargs="+")
     for action in ("verify", "relink"):
         command = commands.add_parser(action)
         command.add_argument("manifest", type=Path)
@@ -448,12 +453,33 @@ def main(argv: Sequence[str] | None = None) -> int:
             _write_document_atomic(updated, output)
             sys.stdout.write(f"Enriched {output}\n")
             return 0
+        if args.command == "library":
+            from semanticvideo.library import Library
+
+            db = Library(args.database)
+            paths = {
+                p
+                for item in args.inputs
+                for p in (item.rglob("*.semantic.json") if item.is_dir() else [item])
+            }
+            print(json.dumps({"indexed": sum(db.ingest(p) for p in sorted(paths))}))
+            return 0
         if args.command == "index":
             count = write_index(read_documents(args.manifest), args.output)
             sys.stdout.write(f"Indexed {count} semantic records to {args.output}\n")
             return 0
         if args.command == "search":
-            hits = search(load_index(args.index), args.query, limit=args.limit)
+            from semanticvideo.library import Library
+
+            if not args.index.is_file():
+                raise ValueError("index not found")
+            hits = search(
+                Library(args.index).records()
+                if args.index.suffix in {".db", ".sqlite"}
+                else load_index(args.index),
+                args.query,
+                limit=args.limit,
+            )
             sys.stdout.write(
                 json.dumps(
                     [item.model_dump(mode="json", exclude_none=True) for item in hits],
@@ -462,7 +488,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 + "\n"
             )
             return 0
-    except (SemanticVideoError, OSError) as error:
+    except (SemanticVideoError, OSError, ValueError) as error:
         sys.stderr.write(f"error: {error}\n")
         return 1
     return 2
