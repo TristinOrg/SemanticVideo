@@ -136,3 +136,20 @@ def test_story() -> None:
     assert [b.clip.source_segment_id for b in plan.beats] == ["shot.2", "shot.3"]
     with pytest.raises(ValueError):
         plan_story([doc], ["absent"])
+
+
+def test_otio(tmp_path: Path) -> None:
+    pytest.importorskip("opentimelineio")
+    from semanticvideo.cli.main import main
+
+    doc = _document()
+    plan = create_edit_plan(doc, maximum_clip_seconds=2.5)
+    manifest = tmp_path / "doc.json"
+    manifest.write_bytes(add_edit_plan(doc, plan).model_dump_json().encode())
+    args = ["timeline", str(manifest), str(tmp_path / "cut.otio")]
+    assert main(args) == 0
+    assert main([*args, "--import-otio"]) == 0
+    restored = SemanticVideoDocument.model_validate_json(manifest.read_bytes())
+    assert (
+        len(restored.edit_plans) == 2 and restored.edit_plans[-1].duration_seconds == 5
+    )

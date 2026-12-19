@@ -347,6 +347,10 @@ def build_parser() -> argparse.ArgumentParser:
     story.add_argument("--beat", action="append", required=True)
     story.add_argument("--seconds", type=_positive_float, default=5)
     story.add_argument("--render", type=Path)
+    exchange = commands.add_parser("timeline", help="Exchange a cuts-only timeline.")
+    exchange.add_argument("manifest", type=Path)
+    exchange.add_argument("timeline", type=Path)
+    exchange.add_argument("--import-otio", action="store_true")
     catalog = commands.add_parser(
         "library", help="Update a SQLite catalog from files or folders."
     )
@@ -557,6 +561,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.render:
                 render_story(story, documents, args.render)
             print(story.model_dump_json(indent=2))
+            return 0
+        if args.command == "timeline":
+            from semanticvideo.editing.interchange import export_otio, import_otio
+
+            doc = _read_document(args.manifest)
+            if args.import_otio:
+                _write_document_atomic(import_otio(doc, args.timeline), args.manifest)
+            else:
+                if args.timeline.exists():
+                    raise ValueError("timeline output exists")
+                export_otio(doc, find_edit_plan(doc, None), args.timeline)
             return 0
         if args.command == "library":
             from semanticvideo.library import Library

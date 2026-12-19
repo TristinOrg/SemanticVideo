@@ -44,11 +44,11 @@ def plan_story(
                 and r.time_range.end_fraction > span.start_fraction
             ]
             candidates.append((doc.document_id, clip, evidence))
-    beats = []
+    beats: list[Beat] = []
     for query in queries:
         scored = []
-        for index, (_, _, rows) in enumerate(candidates):
-            hits = search(rows, query, limit=1)
+        for index, (_, _, matches) in enumerate(candidates):
+            hits = search(matches, query, limit=1)
             if hits or query == "*":
                 scored.append((hits[0].score if hits else 0, -index))
         if not scored:
