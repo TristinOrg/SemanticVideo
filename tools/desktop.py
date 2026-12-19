@@ -176,6 +176,12 @@ CAPTION_ASSETS = {
 def bundle_captions(cache, runtime, notices):
     local = runtime / "caption"
     local.mkdir()
+    # Use the VC runtimes already shipped by the verified NumPy and CPython
+    # wheels. Native launchers resolve standard DLL names beside the executable.
+    (msvcp,) = (runtime / "numpy.libs").glob("msvcp140-*.dll")
+    shutil.copyfile(msvcp, local / "msvcp140.dll")
+    for dll in ("vcruntime140.dll", "vcruntime140_1.dll"):
+        shutil.copyfile(runtime / dll, local / dll)
     for name, (url, sha) in CAPTION_ASSETS.items():
         path = fetch(cache, name, url, sha)
         notices.append(f"{name}  {sha}  {url}")
