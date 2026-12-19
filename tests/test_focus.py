@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from semanticvideo.analysis.registry import Analyzer, Registry
@@ -22,3 +24,16 @@ def test_graph(tmp_path: Path) -> None:
     for name in ("self", "unknown"):
         with pytest.raises(ValueError):
             registry.execute(path, (name,))
+
+
+def test_ocr(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+
+    from semanticvideo.analysis.focus import defaults
+
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess([], 0, b"Tokyo\n"),
+    )
+    assert defaults().execute(Path("frame"), ("ocr",))["ocr"] == "Tokyo"

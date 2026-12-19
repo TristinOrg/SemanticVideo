@@ -192,7 +192,10 @@ def extract_batch(
     n = len(times)
     graph = f"[0:v:0]split={n}" + "".join(f"[v{i}]" for i in range(n))
     for i, t in enumerate(times):
-        graph += f";[v{i}]trim=start={float(t.fraction - start):.9f},setpts=PTS-STARTPTS[o{i}]"
+        graph += (
+            f";[v{i}]trim=start={float(t.fraction - start):.9f}"
+            f",setpts=PTS-STARTPTS[o{i}]"
+        )
     cmd = [
         executable,
         "-nostdin",

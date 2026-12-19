@@ -1,5 +1,6 @@
 """Focused inspection uses source time without rebuilding a whole manifest."""
 
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,11 +14,23 @@ from semanticvideo.schema import SemanticVideoDocument, TimeRange
 from semanticvideo.storage import relink
 
 
-def defaults() -> Registry:
+def defaults(language: str = "eng") -> Registry:
     registry = Registry()
     registry.register(
         "quality", Analyzer(lambda p, _: asdict(analyze_representative_frames((p,))))
     )
+
+    def ocr(path: Path) -> str:
+        proc = subprocess.run(
+            ["tesseract", str(path), "stdout", "-l", language],
+            timeout=60,
+            capture_output=True,
+        )
+        if proc.returncode:
+            raise ValueError(proc.stderr.decode(errors="replace"))
+        return proc.stdout.decode().strip()
+
+    registry.register("ocr", Analyzer(lambda p, _: ocr(p)))
     return registry
 
 
