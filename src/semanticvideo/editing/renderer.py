@@ -25,6 +25,13 @@ def render_edit_plan(
     source = Path(document.media.uri)
     if not source.is_file():
         raise RenderError(f"source media does not exist: {source}")
+    if document.media.checksum:
+        from semanticvideo.storage import relink
+
+        try:
+            relink(document, source)
+        except ValueError as error:
+            raise RenderError(str(error)) from error
     if output.exists() and not overwrite:
         raise RenderError(f"render output already exists: {output}")
     if source.resolve() == output.resolve():

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import tempfile
 from collections.abc import Collection
@@ -79,6 +78,7 @@ from semanticvideo.schema import (
     TimeRange,
     VideoStream,
 )
+from semanticvideo.storage import fingerprint as _sha256
 
 INCLUDE_CHOICES = frozenset({"technical", "metadata", "checksum", "raw"})
 
@@ -769,6 +769,7 @@ def _automated_provenance(
 def _select_media_fields(media: MediaInfo, include: set[str]) -> MediaInfo:
     if "checksum" in include:
         checksum = Checksum(value=_sha256(Path(media.uri)))
+        media = media.model_copy(update={"id": f"asset.{checksum.value}"})
     else:
         checksum = None
 
@@ -815,14 +816,6 @@ def _select_media_fields(media: MediaInfo, include: set[str]) -> MediaInfo:
             "streams": tuple(streams),
         }
     )
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _unit(value: float) -> float:

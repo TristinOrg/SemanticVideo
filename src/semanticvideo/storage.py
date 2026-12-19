@@ -1,7 +1,10 @@
 """Same-volume replacement and portable source identity."""
 
+import hashlib
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+from semanticvideo.schema import SemanticVideoDocument
 
 
 def atomic_text(path: Path, text: str) -> None:
@@ -13,3 +16,19 @@ def atomic_text(path: Path, text: str) -> None:
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def fingerprint(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def relink(document: SemanticVideoDocument, source: Path) -> SemanticVideoDocument:
+    expected = document.media.checksum
+    if not expected or fingerprint(source) != expected.value.lower():
+        raise ValueError("missing or mismatched source checksum")
+    return document.model_copy(
+        update={
+            "media": document.media.model_copy(update={"uri": str(source.resolve())})
+        }
+    )
