@@ -163,3 +163,40 @@ def test_when_answer() -> None:
 
     doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
     assert str(ask(doc, "When does Shibuya appear?")["answer"]).startswith("41.200")
+
+
+def test_detector_filters_and_closes_source(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from semanticvideo.analysis.tracking import track_video
+    from semanticvideo.schema import SubjectAnnotation
+
+    source = tmp_path / "source"
+    source.write_bytes(b"local")
+    doc = SemanticVideoDocument.model_validate_json(example.read_bytes())
+    doc = doc.model_copy(
+        update={
+            "media": doc.media.model_copy(update={"checksum": None, "uri": str(source)})
+        }
+    )
+    cv = MagicMock()
+    cap = cv.VideoCapture.return_value
+    cap.grab.side_effect = [True, True, False]
+    cap.get.side_effect = [0.0, 20.0]
+    image = MagicMock(shape=(240, 320, 3))
+    cap.retrieve.return_value = True, image
+    net = cv.dnn.readNetFromCaffe.return_value
+    net.forward.return_value.__getitem__.return_value = [
+        [0, 7, 0.1, 0, 0, 0.5, 0.5],
+        [0, 7, 0.95, -0.2, 0.2, 0.9, 1.1],
+    ]
+    hist = cv.calcHist.return_value.flatten.return_value
+    hist.__truediv__.return_value = [0.0, 1.0]
+    with patch("semanticvideo.analysis.tracking.import_module", return_value=cv):
+        result = track_video(doc, source, source, 2, 0.5)
+    cap.release.assert_called_once()
+    last = result.annotations[-1]
+    assert isinstance(last, SubjectAnnotation)
+    assert last.value.label == "car" and last.spatial_region
+    assert last.spatial_region.x == 0 and last.spatial_region.height == 0.8
+    assert result.analysis_runs[-1].parameters["samples"] == 1

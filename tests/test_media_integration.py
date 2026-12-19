@@ -178,3 +178,17 @@ def test_inspect_synthetic_video(
             )
             == 0
         )
+
+    for _ in range(2):
+        assert (
+            main(
+                [
+                    "analyze",
+                    str(silent),
+                    "--motion-frames",
+                    "--cache",
+                    str(tmp_path / "motion.db"),
+                ]
+            )
+            == 0
+        )

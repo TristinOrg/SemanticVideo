@@ -84,3 +84,24 @@ def test_motion_preserves_budget() -> None:
     frames = motion_samples(span, representative_times(span), scores)
     assert len(frames) == 3 and frames[0].seconds == 1.25
     assert frames[1].seconds == 3
+
+
+def test_in_process_ocr_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from PIL import Image
+
+    from semanticvideo.analysis.focus import defaults
+
+    image = tmp_path / "frame.jpg"
+    Image.new("RGB", (64, 64)).save(image)
+    monkeypatch.setenv("SEMANTICVIDEO_TESSDATA", str(tmp_path))
+    engine = MagicMock()
+    api = engine.PyTessBaseAPI.return_value.__enter__.return_value
+    api.GetUTF8Text.side_effect = ["", "STATION"]
+    with patch("importlib.import_module", return_value=engine):
+        result = defaults().execute(image, ("ocr",))
+    assert result["ocr"] == "STATION"
+    api.SetPageSegMode.assert_called_once_with(11)
