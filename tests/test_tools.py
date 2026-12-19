@@ -106,3 +106,10 @@ def test_encoder_cli(tmp_path: Path) -> None:
             == 0
         )
         assert main(["similar", str(index), "night", "--model", str(tmp_path)]) == 0
+
+
+def test_no_output_alias(tmp_path: Path) -> None:
+    path = tmp_path / "source.mp4"
+    path.write_bytes(b"video")
+    assert main(["analyze", str(path), "--provider", "offline", "-o", str(path)]) == 1
+    assert path.read_bytes() == b"video"

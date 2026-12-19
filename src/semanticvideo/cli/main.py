@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -400,6 +402,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     args = build_parser().parse_args(argv)
     try:
+        output = getattr(args, "output", None)
+        source = getattr(args, "input", None)
+        if output and source and source.resolve() == output.resolve():
+            raise ValueError("output cannot replace source media")
+        if args.command in {"embed", "index"} and any(
+            p.resolve() == output.resolve() for p in args.manifest
+        ):
+            raise ValueError("index cannot replace a manifest")
         if args.command in ("verify", "relink"):
             from semanticvideo.storage import relink, verify
 
@@ -671,6 +681,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "library":
             from semanticvideo.library import Library
 
+            if args.database.suffix.lower() not in {".db", ".sqlite", ".sqlite3"}:
+                raise ValueError("choose a .db, .sqlite or .sqlite3 catalog")
             db = Library(args.database)
             paths = {
                 p
@@ -690,7 +702,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ValueError("index not found")
             hits = search(
                 Library(args.index).records()
-                if args.index.suffix in {".db", ".sqlite"}
+                if args.index.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
                 else load_index(args.index),
                 args.query,
                 limit=args.limit,
@@ -703,7 +715,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 + "\n"
             )
             return 0
-    except (SemanticVideoError, OSError, ValueError) as error:
+    except (
+        SemanticVideoError,
+        OSError,
+        ValueError,
+        sqlite3.Error,
+        subprocess.TimeoutExpired,
+    ) as error:
         sys.stderr.write(f"error: {error}\n")
         return 1
     return 2
